@@ -1,0 +1,250 @@
+? # DCM Flyback 설계 자동화 툴 ? 개발 계획서
+
+## 프로젝트 목표
+현재 엑셀로 수행 중인 DCM Flyback Transformer 설계 계산서를 **HTML 기반 단일 파일 웹 설계 
+툴**로 자동화한다.
+입력값을 넣으면 모든 계산이 실시간으로 반영되고, PASS/FAIL 판정이 즉시 표시되는 **모던 
+대시보드** 형태로 구현한다.
+
+---
+
+## 기술 스택
+
+| 영역 | 기술 |
+|------|------|
+| Frontend | HTML5 + CSS3 (Tailwind 또는 직접) + Vanilla JS |
+| 계산 엔진 | Pure JavaScript (수식 모듈 분리) |
+| 상태 관리 | 단일 State 객체 → 입력 변경 시 전체 재계산 |
+| 저장 | LocalStorage (프리셋 저장/불러오기) |
+| 배포 | 정적 HTML 단일 파일 (서버 불필요) |
+
+---
+
+## STEP 1 ? HTML 골격 + Input Spec 입력폼
+
+대시보드 레이아웃(좌: 입력, 우: 결과) 구성 + Phase A 입력 카드 구현.
+
+### 구현 항목:
+- 탭 네비게이션 구조: [Input Spec] [Core Data] [부하사양] [설계 결과] [Wire 선정]
+- **Input Spec 카드**: Pout, η, Vin_Min/Max, Fsw, VD_F, Dmax_min/max, MODE
+- **자동 계산**: Pin = Pout / η
+- **MOSFET/Protect 입력**: VDS_max, Ipk_Limit
+- 실시간 유효성 검사 (빈 값, 범위 초과 경고)
+
+### Input Spec 변수 목록:
+
+| 변수명 | 라벨 | 단위 | 기본값 | 타입 |
+|--------|-------|------|--------|------|
+| Pout | 출력 전력 | W | 7.47 | 입력 |
+| eta | 효율 (η) | - | 0.8 | 입력 |
+| Pin | 입력 전력 | W | 자동 | 계산 (Pout/η) |
+| Vin_Min | 최소 입력전압 | V | 300 | 입력 |
+| Vin_Max | 최대 입력전압 | V | 850 | 입력 |
+| Vout_main | 주 출력전압 | V | 15 | 입력 |
+| Fsw | 스위칭 주파수 | kHz | 60 | 입력 |
+| VD_F | 다이오드 순방향 전압 | V | 0.9 | 입력 |
+| Dmax_min | 최소 Duty 제한 | % | 5 | 입력 |
+| Dmax_max | 최대 Duty 제한 | % | 50 | 입력 |
+| MODE | 동작 모드 | - | DCM | 고정 |
+| VDS_max_mosfet | MOSFET VDS 정격 | V | 1350 | 입력 |
+| Ipk_Limit | Ipeak 제한치 | A | 1 | 입력 |
+
+---
+
+## STEP 2 ? Core Data + Wire Data(1차측) 입력
+
+Core 파라미터 입력 + 파생값 자동 계산 + 1차측 Wire 물리적 제약 계산.
+
+### Core Data 변수:
+
+| 변수명 | 라벨 | 단위 | 기본값 | 타입 | 수식 |
+|--------|-------|------|--------|------|------|
+| Core_name | 코어 종류 | - | EE2020 | 입력 | - |
+| Ae | 유효 단면적 | mm² | 30.5 | 입력 | - |
+| AL_zero | Ungapped 인덕턴스 | nH/N² | 1550 | 입력 | - |
+| u0 | 진공 투자율 | H/m | 자동 | 계산 | 4π × 10?? |
+| Aire_gap | 에어갭 | mm | 0.3 | 입력 | 0.1mm 미만 시 경고 |
+| AL_g | Gapped 인덕턴스 | nH/N² | 자동 | 계산 | (1/(1/(AL_zero*1e-9) + 1e-4/(u0*Ae*1e-6))) * 
+1e9 |
+| BM_set | 최대 자속밀도 | T | 0.3 | 입력 | - |
+| delta_B | 자속밀도 스윙 | T | 자동 | 계산 | Lp_set*1e-6*Ipeak / (Np*Ae*1e-6) (STEP3 연동) |
+
+### Wire Data(1차측) 변수:
+
+| 변수명 | 라벨 | 단위 | 기본값 | 타입 | 수식 |
+|--------|-------|------|--------|------|------|
+| wire_dia_1st | Wire 직경 | mm | 0.2 | 입력 | - |
+| wire_dia_coated | 피복 포함 직경 | mm | 0.2 | 입력 | - |
+| bobbin_height | 보빈 높이 | mm | 12.4 | 입력 | - |
+| barrier_height | 배리어 높이 | mm | 2 | 입력 | - |
+| winding_height | 권선 가능 높이 | mm | 자동 | 계산 | bobbin - barrier |
+| max_turns | 최대 가능 턴수 | Turn | 자동 | 계산 | winding_height / wire_dia_coated |
+
+? Mulling…
+  ?  Tip: Create skills by adding .md files to .claude/skills/ in your project or
+     ~/.claude/skills/ for skills that work in any project
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+? | current_density | 전류밀도 | A/mm² | 7 | 입력 | 5~7 범위 가이드 |
+
+  ---
+
+  ## STEP 3 ? Phase B 핵심 계산 엔진
+
+  턴수비 → Lp → Duty → 4개 판정까지 설계의 핵심 계산 로직 전체 구현.
+
+  ### 3-1. 턴수비 선정
+
+  | 변수명 | 수식 |
+  |--------|------|
+  | n_max (상한) | (VDS_max_mosfet - Vin_Min) / (Vout_main + VD_F) |
+  | n_min (하한) | Vin_Min / ((Vout_main + VD_F) × (1/D_on - 1)) |
+  | Np | 사용자 입력 (기본 90) |
+  | Ns | 사용자 입력 (기본 10) |
+  | n (턴수비) | Np / Ns |
+  | Vr (Reflected V) | n × (Vout_main + VD_F) |
+  | V_spike | 사용자 입력 (기본 200V) |
+
+  ### 3-2. Lp (1차측 인덕턴스) 선정
+
+  | 변수명 | 수식 |
+  |--------|------|
+  | Lp_magnetic [uH] | (u0 × Np² × Ae_m² / Aire_gap_m) × 1e6 |
+  | Lp_energy [uH] | (Vin² × D² / (2 × Pin × Fsw_Hz)) × 1e6 |
+  | Lp_set [uH] | 사용자 입력 (기본 1050) ? 최종 결정값 |
+
+  ### 3-3. Duty 계산
+
+  | 변수명 | 수식 |
+  |--------|------|
+  | D_on (1차측) | √(2 × Pin × Lp_set_H × Fsw_Hz) / Vin_Min |
+  | D_off (2차측) | D_on × Vin_Min / (n × (Vout_main + VD_F)) |
+
+  ### 3-4. 판정 로직 (?PASS  / ?FAIL 실시간 배지)
+
+  | 판정 | 조건 | 관련 수식 |
+  |------|------|-----------|
+  | DCM 판정 | D_on + D_off ≤ 1 → DCM | - |
+  | Ipeak 판정 | Ipeak < Ipk_Limit → PASS | Ipeak = 2×Pin / (Vin_Min×D_on) |
+  | Power 검증 | P_set > Pin → PASS | P_set = 0.5×Lp_set_H×Ipeak²×Fsw_Hz |
+  | VDS 판정 | VDS_calc < VDS_max_mosfet → PASS | VDS_calc = Vin_Max + Vr + V_spike |
+
+  ---
+
+  ## STEP 4 ? 부하사양 입력 페이지 + Wire 선정 테이블
+
+  별도 탭으로 부하사양 입력 페이지 구성 + 채널별 Wire 자동 계산 테이블.
+  ### 부하사양 채널 구조 (동적 행 추가/삭제 가능):
+
+  | 채널명 | Tab | 결선(시작→끝) | Vo [V] | Iout [A] |
+  |--------|-----|-------------|--------|----------|
+  | Np (1차) | W1,W2 | 1→3 | - | 자동계산 |
+  | PV15 | W4 | 6→7 | 15 | 0.200 || NV15 | W5 | 5→6 | -15 | 0.010 |
+  | IPV24 | W3 | 10→11 | 24 | 0.180 |
+
+  ### Wire 테이블 채널별 계산 수식:
+
+  | 열 | 수식 |
+  |----|------|
+  | Ipk | 1차: 2×Pin/(Vin×D_on), 2차: Iout×2/D_off |
+  | Irms | 1차: Ipk×√(D_on/3), 2차: Ipk×√(D_off/3) |
+  | Ns.cal | Np×(abs(Vo)+VD_F) / Vr |
+  | Ns.set | 사용자 입력 |
+  | Vo.Cal | (Ns.set × Vr / Np) - VD_F |
+  | Vrrm.cal | Vin_Max / (Np/Ns.set) + VD_F |
+  | Set Dia A | π × (Set_Dia/2)² |
+  | Cal Dia A | Irms / current_density |
+  | 마진 [%] | (Set_Dia_A - Cal_Dia_A) / Cal_Dia_A |
+
+  ---
+
+  ## STEP 5 ? 대시보드 통합 + UX 개선
+
+  ### 구현 항목:
+  - **설계 요약 카드**: 핵심 파라미터(Np/Ns, Lp, Duty, Ipeak) + 전체 판정 상태 한눈에
+  - **색상 코딩 체계**:
+    - 노란색 (#FFF2CC): 사용자 입력값
+    - 파란색 (#D9E1F2): 자동 계산 결과
+    - 노란색 강조 (#FFFF00): 핵심 설계 결정 포인트 (Np, Ns, Lp.set, Aire_gap)
+    - 초록색 (#C6EFCE): PASS 판정
+    - 빨간색: FAIL 판정
+  - **수식 근거 툴팁**: 각 계산값 옆 ⓘ 아이콘 → 호버시 수식 표시
+  - **반응형 레이아웃**: 데스크탑/태블릿 대응
+
+  ---
+
+  ## STEP 6 ? 프리셋 저장/불러오기
+
+  - LocalStorage 기반 현재 입력값 세트를 이름 붙여 저장
+  - 불러오기 시 모든 입력값 복원 → 자동 재계산
+  - 프리셋 목록 관리 (삭제, 이름 변경)
+
+  ---
+
+  ## STEP 7 ? 향후 확장 (지금은 구현하지 말 것, 구조만 확장 가능하게)
+
+  | 항목 | 우선순위 |
+  |------|---------|
+  | Core DB (EE2020, EI 등 내장 데이터베이스) | ??? |
+  | MOSFET / 다이오드 DB | ?? |
+  | PDF 리포트 출력 | ?? |
+  | 엑셀 Import/Export | ?? |
+  | CCM 모드 지원 | ? |
+  | 엑셀 Import/Export | ?? |
+  | CCM 모드 지원 | ? |
+  | PFC 단 설계 연동 | ? |
+  | 다중 토폴로지 (Forward, Half-bridge) | ? |
+  | CCM 모드 지원 | ? |
+  | PFC 단 설계 연동 | ? |
+  | 다중 토폴로지 (Forward, Half-bridge) | ? |
+
+아래 입력값을 넣으면 결과가 정확히 일치해야 한다:
+
+### 입력:
+Pout=7.47, η=0.8, Vin_Min=300, Vin_Max=850, Vout_main=15, Fsw=60kHz, VD_F=0.9
+Core: EE2020, Ae=30.5, AL_zero=1550, Aire_gap=0.3, BM_set=0.3
+Np=90, Ns=10, Lp_set=1050, V_spike=200
+Wire: 0.2mm, 피복0.2mm, 보빈12.4mm, 배리어2mm, 전류밀도7
+VDS_max=1350, Ipk_Limit=1
+
+### 기대 출력:
+Pin=9.3375W, u0=1.257e-6, AL_g=307.29
+n_max=70, n_min=2.42, n=9, Vr=143.1V
+Lp_magnetic=1034.84uH, Lp_energy=1034.84uH
+D_on=11.35%, D_off=23.80%
+DCM=PASS, Ipeak=0.548A(PASS), P_set=9.474W(PASS), VDS=1193.1V(PASS)
+delta_B=0.2098T, winding_height=10.4mm, max_turns=52
+
+### Wire 테이블:
+Np:    Ipk=0.548, Irms=0.107, Set_Dia=0.16, 마진=32%
+PV15:  Ipk=1.681, Irms=0.473, Ns=10, Vo.Cal=15.00, Vrrm=142.6, Set_Dia=0.30, 마진=5%
+NV15:  Ipk=0.084, Irms=0.024, Ns=10, Vo.Cal=15.00, Vrrm=146.7, Set_Dia=0.30, 마진=1990%
+IPV24: Ipk=1.513, Irms=0.426, Ns=16, Vo.Cal=24.54, Vrrm=281.8, Set_Dia=0.30, 마진=16%
+
+* Mulling… (53s · ↓ 10 tokens · thinking)
+  ?  Tip: Use /btw to ask a quick side question without interrupting Claude's current work
+
+───────────────────────────────────────────────────────────────────────────────────────────────? 
+───────────────────────────────────────────────────────────────────────────────────────────────  Sonnet 4.6 | Context: 12%
+아래 입력값을 넣으면 결과가 정확히 일치해야 한다:
+
+### 입력:
+Pout=7.47, η=0.8, Vin_Min=300, Vin_Max=850, Vout_main=15, Fsw=60kHz, VD_F=0.9
+Core: EE2020, Ae=30.5, AL_zero=1550, Aire_gap=0.3, BM_set=0.3
+Np=90, Ns=10, Lp_set=1050, V_spike=200
+Wire: 0.2mm, 피복0.2mm, 보빈12.4mm, 배리어2mm, 전류밀도7
+VDS_max=1350, Ipk_Limit=1
+
+### 기대 출력:
+Pin=9.3375W, u0=1.257e-6, AL_g=307.29
+n_max=70, n_min=2.42, n=9, Vr=143.1V
+Lp_magnetic=1034.84uH, Lp_energy=1034.84uH
+D_on=11.35%, D_off=23.80%
+DCM=PASS, Ipeak=0.548A(PASS), P_set=9.474W(PASS), VDS=1193.1V(PASS)
+delta_B=0.2098T, winding_height=10.4mm, max_turns=52
+
+### Wire 테이블:
+Np:    Ipk=0.548, Irms=0.107, Set_Dia=0.16, 마진=32%
+PV15:  Ipk=1.681, Irms=0.473, Ns=10, Vo.Cal=15.00, Vrrm=142.6, Set_Dia=0.30, 마진=5%
+NV15:  Ipk=0.084, Irms=0.024, Ns=10, Vo.Cal=15.00, Vrrm=146.7, Set_Dia=0.30, 마진=1990%
+IPV24: Ipk=1.513, Irms=0.426, Ns=16, Vo.Cal=24.54, Vrrm=281.8, Set_Dia=0.30, 마진=16

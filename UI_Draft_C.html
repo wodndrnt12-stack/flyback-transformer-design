@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Draft C — Excel-Style Flat Grid</title>
+<style>
+/* ===================================================
+   DRAFT C: EXCEL-STYLE FLAT GRID (라이트 테마)
+   철학: 엑셀 계산서 그대로 웹으로 — 엔지니어에게 친숙
+   - 라이트 배경, 고밀도 표 레이아웃
+   - 좌: 입력 파라미터 표 (2열 병렬)
+   - 우: 계산 결과 표 (즉각 반영)
+   - 하단: Wire 선정 테이블 (엑셀 그리드 스타일)
+   - PASS/FAIL 셀 색상으로 직관적으로 표시
+   =================================================== */
+:root {
+  --bg: #f5f5f5;
+  --white: #ffffff;
+  --border: #c8c8c8;
+  --border2: #a0a0a0;
+  --header-bg: #1f3864;
+  --header-text: #ffffff;
+  --subheader-bg: #2e5fa3;
+  --subheader2-bg: #3a7abf;
+  --row-alt: #f0f4ff;
+  --text: #1a1a1a;
+  --dim: #666;
+
+  /* Excel-style cell colors */
+  --cell-input: #fff2cc;       /* yellow: user input */
+  --cell-input-b: #d4a800;
+  --cell-calc: #dce6f1;        /* blue: auto calculated */
+  --cell-calc-b: #5a8fc0;
+  --cell-key: #ffd966;         /* gold: key parameter */
+  --cell-key-b: #bf8f00;
+  --cell-pass: #c6efce;
+  --cell-pass-text: #276221;
+  --cell-fail: #ffc7ce;
+  --cell-fail-text: #9c0006;
+  --cell-warn: #ffeb9c;
+  --cell-warn-text: #9c5700;
+
+  --accent: #1f3864;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Calibri', 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); font-size: 12px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+/* ── HEADER ── */
+#hdr {
+  background: var(--header-bg);
+  color: white;
+  padding: 7px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+#hdr .title { font-size: 15px; font-weight: bold; letter-spacing: 0.5px; }
+#hdr .sub { font-size: 10px; opacity: 0.7; margin-top: 1px; }
+#hdr .preset-row { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+#hdr input, #hdr select { padding: 3px 8px; border-radius: 2px; border: 1px solid #4a6080; background: #2a4060; color: white; font-family: inherit; font-size: 11px; }
+#hdr button { padding: 3px 10px; border-radius: 2px; font-family: inherit; font-size: 11px; cursor: pointer; border: none; font-weight: bold; }
+.bs { background: #ffd700; color: #000; }
+.bd { background: #c00000; color: #fff; }
+
+/* ── PASS/FAIL BAR ── */
+#judgebar {
+  background: var(--white);
+  border-bottom: 2px solid var(--border2);
+  padding: 6px 16px;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+.jlabel { font-size: 11px; color: var(--dim); margin-right: 10px; font-weight: bold; }
+.jcell {
+  padding: 4px 20px;
+  font-size: 11px;
+  font-weight: bold;
+  border: 1px solid var(--border);
+  margin-right: 4px;
+  text-align: center;
+  min-width: 80px;
+}
+.jcell span { display: block; font-size: 9px; font-weight: normal; color: inherit; opacity: 0.8; }
+.jpass { background: var(--cell-pass); color: var(--cell-pass-text); border-color: #70ad47; }
+.jfail { background: var(--cell-fail); color: var(--cell-fail-text); border-color: #c00000; }
+.jinfo { margin-left: 16px; font-size: 10px; color: var(--dim); }
+
+/* ── MAIN AREA ── */
+#main { display: flex; flex: 1; overflow: hidden; gap: 0; }
+#left-area { width: 55%; overflow-y: auto; padding: 10px 12px; border-right: 2px solid var(--border2); }
+#right-area { flex: 1; overflow-y: auto; padding: 10px 12px; }
+
+/* ── Excel table styles ── */
+.xtable { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11px; }
+.xtable th.hdr-main {
+  background: var(--header-bg); color: white;
+  padding: 5px 8px; text-align: left; font-size: 11px;
+  border: 1px solid var(--header-bg);
+}
+.xtable th.hdr-sub {
+  background: var(--subheader-bg); color: white;
+  padding: 4px 6px; text-align: center; font-size: 10px;
+  border: 1px solid var(--border);
+  font-weight: normal;
+}
+.xtable td {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  vertical-align: middle;
+}
+.xtable tr:nth-child(even) td { background: var(--row-alt); }
+.xtable td.lbl { color: var(--dim); font-size: 10px; min-width: 120px; background: #fafafa; }
+.xtable td.lbl2 { color: var(--dim); font-size: 10px; min-width: 90px; background: #fafafa; }
+.xtable td.ui { background: var(--cell-input); }
+.xtable td.calc { background: var(--cell-calc); font-weight: bold; color: #1a3a6a; }
+.xtable td.key { background: var(--cell-key); font-weight: bold; }
+.xtable td.pass-c { background: var(--cell-pass); color: var(--cell-pass-text); font-weight: bold; }
+.xtable td.fail-c { background: var(--cell-fail); color: var(--cell-fail-text); font-weight: bold; }
+.xtable td.unit { color: var(--dim); font-size: 10px; background: #f8f8f8; text-align: center; min-width: 40px; }
+.xtable input {
+  width: 90px; padding: 2px 5px;
+  border: 1px solid transparent; background: transparent;
+  font-family: inherit; font-size: 11px; outline: none;
+  color: inherit;
+}
+.xtable td.ui input { border-color: var(--cell-input-b); background: transparent; }
+.xtable td.key input { border-color: var(--cell-key-b); background: transparent; }
+.xtable input:focus { border-color: #2e5fa3 !important; background: white !important; }
+
+/* 2-col param layout */
+.param-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.param-2col .xtable { margin-bottom: 0; }
+
+/* Section title */
+.sec-title {
+  background: var(--subheader-bg);
+  color: white;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 0;
+}
+
+/* Result big numbers */
+.big-result { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.bigcard {
+  background: white;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--subheader-bg);
+  padding: 8px 10px;
+  text-align: center;
+}
+.bigcard.key { border-top-color: var(--cell-key-b); }
+.bigcard.pass { border-top-color: #70ad47; background: var(--cell-pass); }
+.bigcard .bl { font-size: 9px; color: var(--dim); margin-bottom: 2px; }
+.bigcard .bv { font-size: 16px; font-weight: bold; color: var(--accent); }
+.bigcard.key .bv { color: #7f6000; }
+.bigcard.pass .bv { color: var(--cell-pass-text); }
+.bigcard .bu { font-size: 9px; color: var(--dim); }
+
+/* Bottom wire table */
+#wire-section {
+  background: white;
+  border-top: 2px solid var(--border2);
+  flex-shrink: 0;
+  max-height: 170px;
+  overflow-y: auto;
+}
+.wire-hdr-strip {
+  background: var(--header-bg);
+  color: white;
+  padding: 5px 12px;
+  font-size: 10px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: flex; align-items: center; gap: 10px;
+  position: sticky; top: 0; z-index: 1;
+}
+table.wt { width: 100%; border-collapse: collapse; min-width: 750px; font-size: 10px; }
+table.wt th { background: var(--subheader-bg); color: white; padding: 4px 5px; text-align: center; border: 1px solid var(--border); white-space: nowrap; font-size: 9px; font-weight: normal; }
+table.wt td { padding: 3px 5px; text-align: center; border: 1px solid var(--border); }
+table.wt tr:nth-child(even) td { background: #f5f8ff; }
+table.wt td.ui { background: var(--cell-input); }
+table.wt td.key { background: var(--cell-key); font-weight: bold; }
+table.wt td.cal { background: var(--cell-calc); color: #1a3a6a; font-weight: bold; }
+table.wt td input { width: 58px; border: 1px solid var(--cell-input-b); padding: 1px 3px; font-family: inherit; font-size: 10px; background: transparent; color: inherit; }
+.mp { background: var(--cell-pass); color: var(--cell-pass-text); font-weight: bold; padding: 1px 5px; border-radius: 2px; }
+.mf { background: var(--cell-fail); color: var(--cell-fail-text); font-weight: bold; padding: 1px 5px; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="hdr">
+  <div>
+    <div class="title">DCM Flyback Transformer Design</div>
+    <div class="sub">Discontinuous Conduction Mode · EE2020 · 7.47W / 300~850V</div>
+  </div>
+  <div class="preset-row">
+    <input type="text" placeholder="Preset name" style="width:130px">
+    <select><option>EE2020 Default</option></select>
+    <button class="bs">Save</button>
+    <button class="bd">Del</button>
+  </div>
+</div>
+
+<!-- JUDGMENT BAR -->
+<div id="judgebar">
+  <span class="jlabel">Design Check:</span>
+  <div class="jcell jpass"><span>DCM</span>PASS</div>
+  <div class="jcell jpass"><span>Ipeak</span>PASS</div>
+  <div class="jcell jpass"><span>Power</span>PASS</div>
+  <div class="jcell jpass"><span>VDS</span>PASS</div>
+  <span class="jinfo">D_on=11.35% · D_off=23.80% · D_sum=35.15% · Ipeak=0.548A · P_set=9.474W · VDS=1193.1V</span>
+</div>
+
+<!-- MAIN AREA -->
+<div id="main">
+
+  <!-- LEFT: Input parameters -->
+  <div id="left-area">
+    <div class="sec-title">Input Parameters</div>
+    <div class="param-2col" style="margin-top:8px">
+
+      <!-- Col 1: Power + Switching -->
+      <div>
+        <table class="xtable">
+          <tr><th class="hdr-main" colspan="3">① Power Spec</th></tr>
+          <tr><th class="hdr-sub">Parameter</th><th class="hdr-sub">Value</th><th class="hdr-sub">Unit</th></tr>
+          <tr><td class="lbl">Pout</td><td class="ui"><input value="7.47"></td><td class="unit">W</td></tr>
+          <tr><td class="lbl">η (Efficiency)</td><td class="ui"><input value="0.8"></td><td class="unit">—</td></tr>
+          <tr><td class="lbl">Pin (auto)</td><td class="calc">9.3375</td><td class="unit">W</td></tr>
+          <tr><td class="lbl">Vin_Min</td><td class="ui"><input value="300"></td><td class="unit">V</td></tr>
+          <tr><td class="lbl">Vin_Max</td><td class="ui"><input value="850"></td><td class="unit">V</td></tr>
+          <tr><td class="lbl">Vout_main</td><td class="ui"><input value="15"></td><td class="unit">V</td></tr>
+          <tr><td class="lbl">Fsw</td><td class="ui"><input value="60"></td><td class="unit">kHz</td></tr>
+          <tr><td class="lbl">VD_F</td><td class="ui"><input value="0.9"></td><td class="unit">V</td></tr>
+          <tr><td class="lbl">Dmax_min</td><td class="ui"><input value="5"></td><td class="unit">%</td></tr>
+          <tr><td class="lbl">Dmax_max</td><td class="ui"><input value="50"></td><td class="unit">%</td></tr>
+          <tr><td class="lbl">VDS_max</td><td class="ui"><input value="1350"></td><td class="unit">V</td></tr>
+          <tr><td class="lbl">Ipk_Limit</td><td class="ui"><input value="1"></td><td class="unit">A</td></tr>
+        </table>
+
+        <table class="xtable" style="margin-top:8px">
+          <tr><th class="hdr-main" colspan="3">③ Turn Ratio &amp; Lp</th></tr>
+          <tr><th class="hdr-sub">Parameter</th><th class="hdr-sub">Value</th><th class="hdr-sub">Unit</th></tr>
+          <tr><td class="lbl">n_max</td><td class="calc">70</td><td class="unit">—</td></tr>
+          <tr><td class="lbl">n_min</td><td class="calc">2.42</td><td class="unit">—</td></tr>
+          <tr><td class="lbl">Np ★</td><td class="key"><input value="90"></td><td class="unit">T</td></tr>
+          <tr><td class="lbl">Ns ★</td><td class="key"><input value="10"></td><td class="unit">T</td></tr>
+          <tr><td class="lbl">n = Np/Ns</td><td class="calc">9</td><td class="unit">—</td></tr>
+          <tr><td class="lbl">Vr</td><td class="calc">143.1</td><td class="unit">V</td></tr>
+          <tr><td class="lbl">V_spike</td><td class="ui"><input value="200"></td><td class="unit">V</td></tr>
+          <tr><td class="lbl">Lp_magnetic</td><td class="calc">1034.84</td><td class="unit">μH</td></tr>
+          <tr><td class="lbl">Lp_energy</td><td class="calc">1034.84</td><td class="unit">μH</td></tr>
+          <tr><td class="lbl">Lp_set ★</td><td class="key"><input value="1050"></td><td class="unit">μH</td></tr>
+        </table>
+      </div>
+
+      <!-- Col 2: Core + Wire -->
+      <div>
+        <table class="xtable">
+          <tr><th class="hdr-main" colspan="3">② Core Data</th></tr>
+          <tr><th class="hdr-sub">Parameter</th><th class="hdr-sub">Value</th><th class="hdr-sub">Unit</th></tr>
+          <tr><td class="lbl">Core Name</td><td class="ui"><input value="EE2020" type="text"></td><td class="unit">—</td></tr>
+          <tr><td class="lbl">Ae</td><td class="ui"><input value="30.5"></td><td class="unit">mm²</td></tr>
+          <tr><td class="lbl">AL_zero</td><td class="ui"><input value="1550"></td><td class="unit">nH/N²</td></tr>
+          <tr><td class="lbl">μ₀</td><td class="calc">1.257e-6</td><td class="unit">H/m</td></tr>
+          <tr><td class="lbl">Aire_gap ★</td><td class="key"><input value="0.3"></td><td class="unit">mm</td></tr>
+          <tr><td class="lbl">AL_g</td><td class="calc">307.29</td><td class="unit">nH/N²</td></tr>
+          <tr><td class="lbl">BM_set</td><td class="ui"><input value="0.3"></td><td class="unit">T</td></tr>
+          <tr><td class="lbl">delta_B</td><td class="calc">0.2098</td><td class="unit">T</td></tr>
+        </table>
+
+        <table class="xtable" style="margin-top:8px">
+          <tr><th class="hdr-main" colspan="3">Wire &amp; Bobbin</th></tr>
+          <tr><th class="hdr-sub">Parameter</th><th class="hdr-sub">Value</th><th class="hdr-sub">Unit</th></tr>
+          <tr><td class="lbl">Wire (bare)</td><td class="ui"><input value="0.16"></td><td class="unit">mm</td></tr>
+          <tr><td class="lbl">Wire (coated)</td><td class="ui"><input value="0.2"></td><td class="unit">mm</td></tr>
+          <tr><td class="lbl">Bobbin Height</td><td class="ui"><input value="12.4"></td><td class="unit">mm</td></tr>
+          <tr><td class="lbl">Barrier Height</td><td class="ui"><input value="2"></td><td class="unit">mm</td></tr>
+          <tr><td class="lbl">Winding Height</td><td class="calc">10.4</td><td class="unit">mm</td></tr>
+          <tr><td class="lbl">Max Turns</td><td class="calc">52</td><td class="unit">T</td></tr>
+          <tr><td class="lbl">Current Density</td><td class="ui"><input value="7"></td><td class="unit">A/mm²</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div style="margin-top:8px; display:flex; gap:12px; font-size:10px; color:var(--dim);">
+      <span>★ Key design parameter</span>
+      <span style="background:var(--cell-input); padding:1px 6px; border:1px solid var(--cell-input-b)">User Input</span>
+      <span style="background:var(--cell-calc); padding:1px 6px; border:1px solid var(--cell-calc-b)">Auto Calc</span>
+      <span style="background:var(--cell-key); padding:1px 6px; border:1px solid var(--cell-key-b)">Key Param</span>
+    </div>
+  </div>
+
+  <!-- RIGHT: Results -->
+  <div id="right-area">
+
+    <!-- Big result numbers -->
+    <div class="big-result">
+      <div class="bigcard key">
+        <div class="bl">D_on</div>
+        <div class="bv">11.35<span style="font-size:11px">%</span></div>
+      </div>
+      <div class="bigcard key">
+        <div class="bl">D_off</div>
+        <div class="bv">23.80<span style="font-size:11px">%</span></div>
+      </div>
+      <div class="bigcard pass">
+        <div class="bl">Ipeak</div>
+        <div class="bv">0.548<span style="font-size:11px">A</span></div>
+      </div>
+      <div class="bigcard pass">
+        <div class="bl">P_set</div>
+        <div class="bv">9.474<span style="font-size:11px">W</span></div>
+      </div>
+      <div class="bigcard">
+        <div class="bl">VDS_calc</div>
+        <div class="bv" style="color:#2e5fa3">1193.1<span style="font-size:11px">V</span></div>
+      </div>
+      <div class="bigcard">
+        <div class="bl">D_sum</div>
+        <div class="bv" style="color:#2e5fa3">35.15<span style="font-size:11px">%</span></div>
+      </div>
+    </div>
+
+    <!-- Full result table -->
+    <table class="xtable">
+      <tr><th class="hdr-main" colspan="4">Calculation Results</th></tr>
+      <tr><th class="hdr-sub">Parameter</th><th class="hdr-sub">Value</th><th class="hdr-sub">Unit</th><th class="hdr-sub">Note</th></tr>
+      <tr><td class="lbl2">Pin</td><td class="calc">9.3375</td><td class="unit">W</td><td style="font-size:10px;color:var(--dim)">Pout / η</td></tr>
+      <tr><td class="lbl2">μ₀</td><td class="calc">1.257×10⁻⁶</td><td class="unit">H/m</td><td style="font-size:10px;color:var(--dim)">const</td></tr>
+      <tr><td class="lbl2">AL_g</td><td class="calc">307.29</td><td class="unit">nH/N²</td><td style="font-size:10px;color:var(--dim)">gapped</td></tr>
+      <tr><td class="lbl2">n_max</td><td class="calc">70</td><td class="unit">—</td><td style="font-size:10px;color:var(--dim)">VDS limit</td></tr>
+      <tr><td class="lbl2">n_min</td><td class="calc">2.42</td><td class="unit">—</td><td style="font-size:10px;color:var(--dim)">DCM limit</td></tr>
+      <tr><td class="lbl2">n (Np/Ns)</td><td class="key">9</td><td class="unit">—</td><td style="font-size:10px;color:var(--dim)">set</td></tr>
+      <tr><td class="lbl2">Vr</td><td class="calc">143.1</td><td class="unit">V</td><td style="font-size:10px;color:var(--dim)">reflected</td></tr>
+      <tr><td class="lbl2">Lp_magnetic</td><td class="calc">1034.84</td><td class="unit">μH</td><td style="font-size:10px;color:var(--dim)">from gap</td></tr>
+      <tr><td class="lbl2">Lp_energy</td><td class="calc">1034.84</td><td class="unit">μH</td><td style="font-size:10px;color:var(--dim)">from pwr</td></tr>
+      <tr><td class="lbl2">Lp_set</td><td class="key">1050</td><td class="unit">μH</td><td style="font-size:10px;color:var(--dim)">user set</td></tr>
+      <tr><td class="lbl2">D_on</td><td class="calc">11.35</td><td class="unit">%</td><td style="font-size:10px;color:var(--dim)">primary</td></tr>
+      <tr><td class="lbl2">D_off</td><td class="calc">23.80</td><td class="unit">%</td><td style="font-size:10px;color:var(--dim)">secondary</td></tr>
+      <tr><td class="lbl2">D_sum</td><td class="pass-c">35.15</td><td class="unit">%</td><td style="font-size:10px;color:var(--cell-pass-text)">DCM ✓</td></tr>
+      <tr><td class="lbl2">Ipeak</td><td class="pass-c">0.548</td><td class="unit">A</td><td style="font-size:10px;color:var(--cell-pass-text)">&lt; 1A ✓</td></tr>
+      <tr><td class="lbl2">P_set</td><td class="pass-c">9.474</td><td class="unit">W</td><td style="font-size:10px;color:var(--cell-pass-text)">&gt; Pin ✓</td></tr>
+      <tr><td class="lbl2">VDS_calc</td><td class="pass-c">1193.1</td><td class="unit">V</td><td style="font-size:10px;color:var(--cell-pass-text)">&lt; 1350 ✓</td></tr>
+      <tr><td class="lbl2">delta_B</td><td class="calc">0.2098</td><td class="unit">T</td><td style="font-size:10px;color:var(--dim)">flux swing</td></tr>
+      <tr><td class="lbl2">max_turns</td><td class="calc">52</td><td class="unit">T</td><td style="font-size:10px;color:var(--dim)">bobbin limit</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- WIRE TABLE (bottom, always visible) -->
+<div id="wire-section">
+  <div class="wire-hdr-strip">
+    ④ Winding Table
+    <button style="padding:2px 10px; background:rgba(255,255,255,0.15); border:1px solid rgba(255,255,255,0.3); color:white; border-radius:2px; font-family:inherit; font-size:10px; cursor:pointer;">+ Add Channel</button>
+  </div>
+  <div style="overflow-x:auto; padding:0 12px 6px">
+    <table class="wt">
+      <tr>
+        <th>Channel</th><th>Tab</th><th>Winding</th>
+        <th>Vo [V]</th><th>Iout [A]</th><th>Ns.set</th><th>Set Dia [mm]</th>
+        <th>Ipk [A]</th><th>Irms [A]</th>
+        <th>Ns.cal</th><th>Vo.Cal [V]</th><th>Vrrm [V]</th>
+        <th>Set A [mm²]</th><th>Cal A [mm²]</th><th>Margin %</th><th></th>
+      </tr>
+      <tr>
+        <td style="font-weight:bold; background:#e8eef8">Np</td>
+        <td>W1,W2</td><td>1-3</td>
+        <td class="cal">—</td><td class="cal">—</td>
+        <td class="key">90</td>
+        <td class="ui"><input value="0.16"></td>
+        <td class="cal">0.548</td><td class="cal">0.107</td>
+        <td class="cal">90.0</td><td class="cal">—</td><td class="cal">—</td>
+        <td class="cal">0.0201</td><td class="cal">0.0153</td>
+        <td><span class="mp">+32%</span></td><td>—</td>
+      </tr>
+      <tr>
+        <td style="font-weight:bold; background:#e8eef8">PV15</td>
+        <td>W4</td><td>6-7</td>
+        <td class="ui"><input value="15"></td>
+        <td class="ui"><input value="0.200"></td>
+        <td class="key"><input value="10" style="width:50px;background:transparent;border:1px solid var(--cell-key-b)"></td>
+        <td class="ui"><input value="0.30"></td>
+        <td class="cal">1.681</td><td class="cal">0.473</td>
+        <td class="cal">10.0</td><td class="cal">15.00</td><td class="cal">142.6</td>
+        <td class="cal">0.0707</td><td class="cal">0.0676</td>
+        <td><span class="mp">+5%</span></td>
+        <td><button style="padding:1px 7px;background:#c00000;color:white;border:none;border-radius:2px;cursor:pointer;font-size:10px">✕</button></td>
+      </tr>
+      <tr>
+        <td style="font-weight:bold; background:#e8eef8">NV15</td>
+        <td>W5</td><td>5-6</td>
+        <td class="ui"><input value="-15"></td>
+        <td class="ui"><input value="0.010"></td>
+        <td class="key"><input value="10" style="width:50px;background:transparent;border:1px solid var(--cell-key-b)"></td>
+        <td class="ui"><input value="0.30"></td>
+        <td class="cal">0.084</td><td class="cal">0.024</td>
+        <td class="cal">10.0</td><td class="cal">15.00</td><td class="cal">146.7</td>
+        <td class="cal">0.0707</td><td class="cal">0.0034</td>
+        <td><span class="mp">+1990%</span></td>
+        <td><button style="padding:1px 7px;background:#c00000;color:white;border:none;border-radius:2px;cursor:pointer;font-size:10px">✕</button></td>
+      </tr>
+      <tr>
+        <td style="font-weight:bold; background:#e8eef8">IPV24</td>
+        <td>W3</td><td>10-11</td>
+        <td class="ui"><input value="24"></td>
+        <td class="ui"><input value="0.180"></td>
+        <td class="key"><input value="16" style="width:50px;background:transparent;border:1px solid var(--cell-key-b)"></td>
+        <td class="ui"><input value="0.30"></td>
+        <td class="cal">1.513</td><td class="cal">0.426</td>
+        <td class="cal">16.0</td><td class="cal">24.54</td><td class="cal">281.8</td>
+        <td class="cal">0.0707</td><td class="cal">0.0609</td>
+        <td><span class="mp">+16%</span></td>
+        <td><button style="padding:1px 7px;background:#c00000;color:white;border:none;border-radius:2px;cursor:pointer;font-size:10px">✕</button></td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+</body>
+</html>

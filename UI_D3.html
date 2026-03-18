@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>D3 — Warm Graphite</title>
+<style>
+/* ============================================================
+   D3: WARM GRAPHITE
+   따뜻한 차콜 + 골드 / 코랄 파스텔 포인트
+   프리미엄 산업용 대시보드 — 인쇄물 퀄리티
+   ============================================================ */
+:root {
+  --bg:      #f6f4f0;   /* warm off-white */
+  --white:   #ffffff;
+  --surface: #f0ede8;
+  --border:  #d8d2c8;
+  --border2: #b8b0a0;
+
+  --hdr:     #2c2820;   /* warm charcoal */
+  --hdr2:    #3a342a;
+  --sub1:    #5a5040;   /* warm brown-gray */
+  --sub2:    #6a6050;
+
+  --text:    #1e1a14;
+  --dim:     #6a6050;
+  --dim2:    #9a9080;
+
+  /* pastel cells — warm tones */
+  --c-input: #fffbf0;  --c-input-b: #d8c870; --c-input-t: #3a2c00;
+  --c-calc:  #f0f4f8;  --c-calc-b:  #a0b8d0; --c-calc-t:  #1a2c3a;
+  --c-key:   #fffaec;  --c-key-b:   #e8c840; --c-key-t:   #4a3400;
+  --c-pass:  #f0faf4;  --c-pass-b:  #78c898; --c-pass-t:  #145030;
+  --c-fail:  #fdf2f0;  --c-fail-b:  #e89888; --c-fail-t:  #7a1c10;
+
+  --accent:  #b08040;   /* warm gold accent */
+  --accent2: #4a7898;   /* steel blue accent */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: 'Segoe UI', 'Malgun Gothic', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── HEADER — warm charcoal with gold accent line ── */
+#hdr {
+  background: var(--hdr);
+  border-bottom: 3px solid var(--accent);
+  padding: 0 16px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+.brand .title { font-size: 14px; font-weight: 700; color: #f0e8d8; letter-spacing: 0.3px; }
+.brand .sub   { font-size: 10px; color: #a0906a; margin-top: 1px; }
+.hdr-div { width: 1px; height: 26px; background: rgba(255,255,255,.12); }
+.hdr-meta { font-size: 11px; color: #a0906a; }
+.preset-row { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.preset-row input, .preset-row select {
+  padding: 4px 9px; border-radius: 3px;
+  border: 1px solid rgba(255,255,255,.15);
+  background: rgba(255,255,255,.08);
+  color: #f0e8d8; font-size: 11px; font-family: inherit; outline: none;
+}
+.preset-row select option { background: var(--hdr); color: #f0e8d8; }
+.btn { padding: 4px 12px; border-radius: 3px; font-size: 11px; font-weight: 600; cursor: pointer; border: none; font-family: inherit; }
+.btn-save { background: var(--accent); color: #fff8e0; }
+.btn-del  { background: rgba(220,80,60,.2); color: #ffb8a8; border: 1px solid rgba(220,80,60,.3); }
+
+/* ── KPI BAR — warm white with bold accent border ── */
+#kpibar {
+  background: var(--white);
+  border-bottom: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  padding: 0 16px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.kpi-label { font-size: 10px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.8px; margin-right: 4px; }
+.kpi {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 4px 20px; min-width: 85px; border-radius: 3px; border: 1px solid; line-height: 1.3;
+}
+.kpi .kn { font-size: 9px; font-weight: 400; }
+.kpi .kv { font-size: 12px; font-weight: 700; }
+.kpi.pass { background: var(--c-pass); border-color: var(--c-pass-b); color: var(--c-pass-t); }
+.kpi.fail { background: var(--c-fail); border-color: var(--c-fail-b); color: var(--c-fail-t); }
+.kpi-info { margin-left: 12px; font-size: 10px; color: var(--dim2); font-family: 'Consolas', monospace; }
+
+/* ── MAIN ── */
+#main { display: flex; flex: 1; overflow: hidden; }
+#left  { width: 54%; overflow-y: auto; padding: 10px 12px; border-right: 1px solid var(--border); background: var(--bg); }
+#right { flex: 1; overflow-y: auto; padding: 10px 12px; background: var(--surface); }
+
+/* ── TABLES ── */
+.xtable { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 11px; }
+.xtable thead tr.th-main th {
+  background: var(--sub1); color: #e8e0d0;
+  padding: 5px 8px; text-align: left; font-size: 11px; font-weight: 600;
+  border: 1px solid var(--sub1); letter-spacing: 0.3px;
+}
+.xtable thead tr.th-col th {
+  background: var(--hdr); color: #a0906a;
+  padding: 3px 6px; text-align: center; font-size: 9px; font-weight: 400;
+  border: 1px solid #3a342a; text-transform: uppercase; letter-spacing: 0.4px;
+}
+.xtable tbody td {
+  padding: 3px 7px; border: 1px solid var(--border);
+  vertical-align: middle; background: var(--white);
+}
+.xtable tbody tr:nth-child(even) td { background: #faf8f4; }
+.xtable tbody tr:hover td { background: #f0ecd8 !important; transition: background .1s; }
+
+.td-lbl  { color: var(--dim); font-size: 10px; min-width: 115px; background: var(--surface) !important; }
+.td-unit { color: var(--dim2); font-size: 10px; text-align: center; min-width: 40px; background: var(--surface) !important; font-family: 'Consolas', monospace; }
+.td-note { color: var(--dim2); font-size: 9px; background: var(--surface) !important; font-style: italic; }
+.td-inp  { background: var(--c-input) !important; }
+.td-cal  { background: var(--c-calc)  !important; color: var(--c-calc-t); font-weight: 600; font-family: 'Consolas', monospace; }
+.td-key  { background: var(--c-key)   !important; font-weight: 700; font-family: 'Consolas', monospace; }
+.td-pass { background: var(--c-pass)  !important; color: var(--c-pass-t); font-weight: 700; font-family: 'Consolas', monospace; }
+.td-fail { background: var(--c-fail)  !important; color: var(--c-fail-t); font-weight: 700; font-family: 'Consolas', monospace; }
+
+.xtable input {
+  width: 90px; padding: 2px 5px; border: 1px solid transparent;
+  background: transparent; font-family: 'Consolas', monospace; font-size: 11px; outline: none; color: var(--text);
+}
+.td-inp input { color: var(--c-input-t); border-color: var(--c-input-b); }
+.td-key input { color: var(--c-key-t);   border-color: var(--c-key-b); }
+.xtable input:focus { background: white !important; border-color: var(--accent) !important; border-radius: 2px; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+
+/* ── KPI CARDS — premium style with warm shadows ── */
+.kpi-cards { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; margin-bottom: 12px; }
+.kcard {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  box-shadow: 0 1px 4px rgba(44,40,32,.08), 0 0 0 1px rgba(44,40,32,.03);
+  border-top: 3px solid var(--border2);
+  position: relative;
+}
+.kcard.pass-k { border-top-color: var(--c-pass-b); background: var(--c-pass); }
+.kcard.key-k  { border-top-color: var(--accent); }
+.kcard .kl { font-size: 9px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+.kcard .kv { font-size: 18px; font-weight: 700; color: var(--hdr); font-family: 'Consolas', monospace; }
+.kcard .ku { font-size: 10px; color: var(--dim); margin-left: 2px; }
+.kcard.pass-k .kv { color: var(--c-pass-t); }
+.kcard.key-k  .kv { color: var(--accent); }
+
+.legend { display: flex; gap: 12px; font-size: 10px; color: var(--dim); padding: 6px 0; flex-wrap: wrap; border-top: 1px solid var(--border); margin-top: 4px; }
+.ls { display: inline-block; width: 12px; height: 10px; border-radius: 2px; border: 1px solid; margin-right: 3px; vertical-align: middle; }
+
+/* ── WIRE TABLE ── */
+#wire-sec { background: var(--white); border-top: 2px solid var(--accent); flex-shrink: 0; max-height: 165px; overflow-y: auto; }
+.wire-strip {
+  background: var(--hdr); color: #e8e0d0;
+  padding: 5px 12px; font-size: 10px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.5px;
+  display: flex; align-items: center; gap: 10px;
+  position: sticky; top: 0; z-index: 2;
+  border-bottom: 2px solid var(--accent);
+}
+.wire-add { padding: 2px 10px; background: rgba(176,128,64,.2); border: 1px solid var(--accent); color: #f0d888; border-radius: 3px; font-size: 10px; cursor: pointer; font-family: inherit; }
+table.wt { width: 100%; border-collapse: collapse; min-width: 780px; font-size: 10px; }
+table.wt th { background: var(--hdr); color: #a0906a; padding: 3px 5px; text-align: center; border: 1px solid #3a342a; font-size: 9px; font-weight: 400; white-space: nowrap; text-transform: uppercase; }
+table.wt td { padding: 3px 5px; text-align: center; border: 1px solid var(--border); background: white; font-family: 'Consolas', monospace; }
+table.wt tr:nth-child(even) td { background: #faf8f4; }
+table.wt tr:hover td { background: #f0ecd8 !important; }
+.wch  { font-weight: 700; color: var(--hdr); background: var(--surface) !important; font-family: 'Segoe UI', sans-serif !important; }
+.wui  { background: var(--c-input) !important; }
+.wkey { background: var(--c-key) !important; font-weight: 700; }
+.wcal { background: var(--c-calc) !important; color: var(--c-calc-t); font-weight: 600; }
+table.wt input { width: 54px; border: 1px solid; padding: 1px 3px; font-family: 'Consolas', monospace; font-size: 10px; background: transparent; color: inherit; outline: none; }
+.wui  input { border-color: var(--c-input-b); color: var(--c-input-t); }
+.wkey input { border-color: var(--c-key-b);   color: var(--c-key-t); }
+.mp { color: var(--c-pass-t); font-weight: 700; }
+.mf { color: var(--c-fail-t); font-weight: 700; }
+.xbtn { padding: 1px 6px; background: var(--c-fail); color: var(--c-fail-t); border: 1px solid var(--c-fail-b); border-radius: 2px; cursor: pointer; font-size: 9px; }
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <div class="brand">
+    <div class="title">DCM Flyback Transformer Design</div>
+    <div class="sub">Discontinuous Conduction Mode · Real-time calculation</div>
+  </div>
+  <div class="hdr-div"></div>
+  <div class="hdr-meta">EE2020 · 7.47W · 300~850V DC</div>
+  <div class="preset-row">
+    <input type="text" placeholder="Preset name…" style="width:130px">
+    <select><option>EE2020 Default</option></select>
+    <button class="btn btn-save">Save</button>
+    <button class="btn btn-del">Delete</button>
+  </div>
+</div>
+
+<div id="kpibar">
+  <span class="kpi-label">Design Check</span>
+  <div class="kpi pass"><span class="kn">DCM</span><span class="kv">PASS</span></div>
+  <div class="kpi pass"><span class="kn">Ipeak</span><span class="kv">PASS</span></div>
+  <div class="kpi pass"><span class="kn">Power</span><span class="kv">PASS</span></div>
+  <div class="kpi pass"><span class="kn">VDS</span><span class="kv">PASS</span></div>
+  <span class="kpi-info">D_on 11.35% · D_off 23.80% · Ipeak 0.548A · P_set 9.474W · VDS 1193.1V</span>
+</div>
+
+<div id="main">
+  <div id="left">
+    <div class="grid2">
+      <div>
+        <table class="xtable">
+          <thead><tr class="th-main"><th colspan="3">① Power Spec</th></tr><tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr></thead>
+          <tbody>
+            <tr><td class="td-lbl">Pout</td><td class="td-inp"><input value="7.47"></td><td class="td-unit">W</td></tr>
+            <tr><td class="td-lbl">η Efficiency</td><td class="td-inp"><input value="0.8"></td><td class="td-unit">—</td></tr>
+            <tr><td class="td-lbl">Pin (auto)</td><td class="td-cal">9.3375</td><td class="td-unit">W</td></tr>
+            <tr><td class="td-lbl">Vin_Min</td><td class="td-inp"><input value="300"></td><td class="td-unit">V</td></tr>
+            <tr><td class="td-lbl">Vin_Max</td><td class="td-inp"><input value="850"></td><td class="td-unit">V</td></tr>
+            <tr><td class="td-lbl">Vout_main</td><td class="td-inp"><input value="15"></td><td class="td-unit">V</td></tr>
+            <tr><td class="td-lbl">Fsw</td><td class="td-inp"><input value="60"></td><td class="td-unit">kHz</td></tr>
+            <tr><td class="td-lbl">VD_F</td><td class="td-inp"><input value="0.9"></td><td class="td-unit">V</td></tr>
+            <tr><td class="td-lbl">Dmax_min</td><td class="td-inp"><input value="5"></td><td class="td-unit">%</td></tr>
+            <tr><td class="td-lbl">Dmax_max</td><td class="td-inp"><input value="50"></td><td class="td-unit">%</td></tr>
+            <tr><td class="td-lbl">VDS_max</td><td class="td-inp"><input value="1350"></td><td class="td-unit">V</td></tr>
+            <tr><td class="td-lbl">Ipk_Limit</td><td class="td-inp"><input value="1"></td><td class="td-unit">A</td></tr>
+          </tbody>
+        </table>
+        <table class="xtable">
+          <thead><tr class="th-main"><th colspan="3">③ Turn Ratio &amp; Lp</th></tr><tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr></thead>
+          <tbody>
+            <tr><td class="td-lbl">n_max</td><td class="td-cal">70</td><td class="td-unit">—</td></tr>
+            <tr><td class="td-lbl">n_min</td><td class="td-cal">2.42</td><td class="td-unit">—</td></tr>
+            <tr><td class="td-lbl">Np ★</td><td class="td-key"><input value="90"></td><td class="td-unit">T</td></tr>
+            <tr><td class="td-lbl">Ns ★</td><td class="td-key"><input value="10"></td><td class="td-unit">T</td></tr>
+            <tr><td class="td-lbl">n = Np/Ns</td><td class="td-cal">9</td><td class="td-unit">—</td></tr>
+            <tr><td class="td-lbl">Vr</td><td class="td-cal">143.1</td><td class="td-unit">V</td></tr>
+            <tr><td class="td-lbl">V_spike</td><td class="td-inp"><input value="200"></td><td class="td-unit">V</td></tr>
+            <tr><td class="td-lbl">Lp_magnetic</td><td class="td-cal">1034.84</td><td class="td-unit">μH</td></tr>
+            <tr><td class="td-lbl">Lp_energy</td><td class="td-cal">1034.84</td><td class="td-unit">μH</td></tr>
+            <tr><td class="td-lbl">Lp_set ★</td><td class="td-key"><input value="1050"></td><td class="td-unit">μH</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <table class="xtable">
+          <thead><tr class="th-main"><th colspan="3">② Core Data</th></tr><tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr></thead>
+          <tbody>
+            <tr><td class="td-lbl">Core Name</td><td class="td-inp"><input value="EE2020" type="text"></td><td class="td-unit">—</td></tr>
+            <tr><td class="td-lbl">Ae</td><td class="td-inp"><input value="30.5"></td><td class="td-unit">mm²</td></tr>
+            <tr><td class="td-lbl">AL_zero</td><td class="td-inp"><input value="1550"></td><td class="td-unit">nH/N²</td></tr>
+            <tr><td class="td-lbl">μ₀</td><td class="td-cal">1.257e-6</td><td class="td-unit">H/m</td></tr>
+            <tr><td class="td-lbl">Aire_gap ★</td><td class="td-key"><input value="0.3"></td><td class="td-unit">mm</td></tr>
+            <tr><td class="td-lbl">AL_g</td><td class="td-cal">307.29</td><td class="td-unit">nH/N²</td></tr>
+            <tr><td class="td-lbl">BM_set</td><td class="td-inp"><input value="0.3"></td><td class="td-unit">T</td></tr>
+            <tr><td class="td-lbl">delta_B</td><td class="td-cal">0.2098</td><td class="td-unit">T</td></tr>
+          </tbody>
+        </table>
+        <table class="xtable">
+          <thead><tr class="th-main"><th colspan="3">Wire &amp; Bobbin</th></tr><tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr></thead>
+          <tbody>
+            <tr><td class="td-lbl">Wire (bare)</td><td class="td-inp"><input value="0.16"></td><td class="td-unit">mm</td></tr>
+            <tr><td class="td-lbl">Wire (coated)</td><td class="td-inp"><input value="0.2"></td><td class="td-unit">mm</td></tr>
+            <tr><td class="td-lbl">Bobbin H</td><td class="td-inp"><input value="12.4"></td><td class="td-unit">mm</td></tr>
+            <tr><td class="td-lbl">Barrier H</td><td class="td-inp"><input value="2"></td><td class="td-unit">mm</td></tr>
+            <tr><td class="td-lbl">Winding H</td><td class="td-cal">10.4</td><td class="td-unit">mm</td></tr>
+            <tr><td class="td-lbl">Max Turns</td><td class="td-cal">52</td><td class="td-unit">T</td></tr>
+            <tr><td class="td-lbl">Current Density</td><td class="td-inp"><input value="7"></td><td class="td-unit">A/mm²</td></tr>
+          </tbody>
+        </table>
+        <div class="legend">
+          <span><span class="ls" style="background:var(--c-input);border-color:var(--c-input-b)"></span>User Input</span>
+          <span><span class="ls" style="background:var(--c-calc);border-color:var(--c-calc-b)"></span>Auto Calc</span>
+          <span><span class="ls" style="background:var(--c-key);border-color:var(--c-key-b)"></span>★ Key</span>
+          <span><span class="ls" style="background:var(--c-pass);border-color:var(--c-pass-b)"></span>PASS</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="right">
+    <div class="kpi-cards">
+      <div class="kcard key-k"><div class="kl">D_on</div><div class="kv">11.35<span class="ku">%</span></div></div>
+      <div class="kcard key-k"><div class="kl">D_off</div><div class="kv">23.80<span class="ku">%</span></div></div>
+      <div class="kcard key-k"><div class="kl">D_sum</div><div class="kv">35.15<span class="ku">%</span></div></div>
+      <div class="kcard pass-k"><div class="kl">Ipeak</div><div class="kv">0.548<span class="ku">A</span></div></div>
+      <div class="kcard pass-k"><div class="kl">P_set</div><div class="kv">9.474<span class="ku">W</span></div></div>
+      <div class="kcard pass-k"><div class="kl">VDS_calc</div><div class="kv">1193.1<span class="ku">V</span></div></div>
+    </div>
+    <table class="xtable">
+      <thead><tr class="th-main"><th colspan="4">Calculation Results</th></tr><tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr><td class="td-lbl">Pin</td><td class="td-cal">9.3375</td><td class="td-unit">W</td><td class="td-note">Pout/η</td></tr>
+        <tr><td class="td-lbl">AL_g</td><td class="td-cal">307.29</td><td class="td-unit">nH/N²</td><td class="td-note">gapped</td></tr>
+        <tr><td class="td-lbl">n_max</td><td class="td-cal">70</td><td class="td-unit">—</td><td class="td-note">VDS limit</td></tr>
+        <tr><td class="td-lbl">n_min</td><td class="td-cal">2.42</td><td class="td-unit">—</td><td class="td-note">DCM limit</td></tr>
+        <tr><td class="td-lbl">n (Np/Ns)</td><td class="td-key">9</td><td class="td-unit">—</td><td class="td-note">user set</td></tr>
+        <tr><td class="td-lbl">Vr</td><td class="td-cal">143.1</td><td class="td-unit">V</td><td class="td-note">reflected V</td></tr>
+        <tr><td class="td-lbl">Lp_set</td><td class="td-key">1050</td><td class="td-unit">μH</td><td class="td-note">user set</td></tr>
+        <tr><td class="td-lbl">D_on</td><td class="td-cal">11.35</td><td class="td-unit">%</td><td class="td-note">primary</td></tr>
+        <tr><td class="td-lbl">D_off</td><td class="td-cal">23.80</td><td class="td-unit">%</td><td class="td-note">secondary</td></tr>
+        <tr><td class="td-lbl">D_sum</td><td class="td-pass">35.15</td><td class="td-unit">%</td><td class="td-note" style="color:var(--c-pass-t)">DCM ✓</td></tr>
+        <tr><td class="td-lbl">Ipeak</td><td class="td-pass">0.548</td><td class="td-unit">A</td><td class="td-note" style="color:var(--c-pass-t)">&lt;1A ✓</td></tr>
+        <tr><td class="td-lbl">P_set</td><td class="td-pass">9.474</td><td class="td-unit">W</td><td class="td-note" style="color:var(--c-pass-t)">&gt;Pin ✓</td></tr>
+        <tr><td class="td-lbl">VDS_calc</td><td class="td-pass">1193.1</td><td class="td-unit">V</td><td class="td-note" style="color:var(--c-pass-t)">&lt;1350 ✓</td></tr>
+        <tr><td class="td-lbl">delta_B</td><td class="td-cal">0.2098</td><td class="td-unit">T</td><td class="td-note">flux swing</td></tr>
+        <tr><td class="td-lbl">max_turns</td><td class="td-cal">52</td><td class="td-unit">T</td><td class="td-note">bobbin limit</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="wire-sec">
+  <div class="wire-strip">④ Winding Table <button class="wire-add">+ Add Channel</button></div>
+  <div style="overflow-x:auto;padding:0 12px 6px">
+    <table class="wt">
+      <tr><th>Channel</th><th>Tab</th><th>Winding</th><th>Vo[V]</th><th>Iout[A]</th><th>Ns.set</th><th>Set Dia</th><th>Ipk</th><th>Irms</th><th>Ns.cal</th><th>Vo.Cal</th><th>Vrrm</th><th>Set A</th><th>Cal A</th><th>Margin</th><th></th></tr>
+      <tr><td class="wch">Np</td><td>W1,W2</td><td>1-3</td><td class="wcal">—</td><td class="wcal">—</td><td class="wkey">90</td><td class="wui"><input value="0.16"></td><td class="wcal">0.548</td><td class="wcal">0.107</td><td class="wcal">90.0</td><td class="wcal">—</td><td class="wcal">—</td><td class="wcal">0.0201</td><td class="wcal">0.0153</td><td class="mp">+32%</td><td>—</td></tr>
+      <tr><td class="wch">PV15</td><td>W4</td><td>6-7</td><td class="wui"><input value="15"></td><td class="wui"><input value="0.200"></td><td class="wkey"><input value="10"></td><td class="wui"><input value="0.30"></td><td class="wcal">1.681</td><td class="wcal">0.473</td><td class="wcal">10.0</td><td class="wcal">15.00</td><td class="wcal">142.6</td><td class="wcal">0.0707</td><td class="wcal">0.0676</td><td class="mp">+5%</td><td><button class="xbtn">✕</button></td></tr>
+      <tr><td class="wch">NV15</td><td>W5</td><td>5-6</td><td class="wui"><input value="-15"></td><td class="wui"><input value="0.010"></td><td class="wkey"><input value="10"></td><td class="wui"><input value="0.30"></td><td class="wcal">0.084</td><td class="wcal">0.024</td><td class="wcal">10.0</td><td class="wcal">15.00</td><td class="wcal">146.7</td><td class="wcal">0.0707</td><td class="wcal">0.0034</td><td class="mp">+1990%</td><td><button class="xbtn">✕</button></td></tr>
+      <tr><td class="wch">IPV24</td><td>W3</td><td>10-11</td><td class="wui"><input value="24"></td><td class="wui"><input value="0.180"></td><td class="wkey"><input value="16"></td><td class="wui"><input value="0.30"></td><td class="wcal">1.513</td><td class="wcal">0.426</td><td class="wcal">16.0</td><td class="wcal">24.54</td><td class="wcal">281.8</td><td class="wcal">0.0707</td><td class="wcal">0.0609</td><td class="mp">+16%</td><td><button class="xbtn">✕</button></td></tr>
+    </table>
+  </div>
+</div>
+
+</body>
+</html>

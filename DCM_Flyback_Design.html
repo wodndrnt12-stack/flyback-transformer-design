@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DCM Flyback Transformer Design</title>
+<style>
+:root {
+  --yellow: #FFF2CC;
+  --yellow-border: #FFD966;
+  --blue: #D9E1F2;
+  --blue-border: #9DC3E6;
+  --green: #C6EFCE;
+  --green-text: #276221;
+  --red: #FFC7CE;
+  --red-text: #9C0006;
+  --gold: #FFD700;
+  --gold-bg: #FFFACD;
+  --gold-border: #DAA520;
+  --bg: #1a1a2e;
+  --panel: #16213e;
+  --card: #0f3460;
+  --card-border: #1a4a7a;
+  --text: #e0e0e0;
+  --text-dim: #a0a0b0;
+  --accent: #4fc3f7;
+  --header-bg: #0d2137;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Consolas', 'Courier New', monospace; background: var(--bg); color: var(--text); font-size: 13px; height: 100vh; overflow: hidden; }
+
+/* Layout */
+#app { display: flex; flex-direction: column; height: 100vh; }
+#header { background: var(--header-bg); padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid var(--accent); flex-shrink: 0; }
+#header h1 { font-size: 16px; color: var(--accent); letter-spacing: 1px; }
+#header .subtitle { font-size: 11px; color: var(--text-dim); }
+#main { display: flex; flex: 1; overflow: hidden; }
+#left-panel { width: 55%; min-width: 560px; overflow-y: auto; padding: 12px; background: var(--panel); border-right: 2px solid var(--card-border); }
+#right-panel { flex: 1; overflow-y: auto; padding: 12px; background: var(--bg); }
+/* 2-column grids: Input+Core / TurnRatio+Channels */
+#top-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 0; }
+#top-grid .card { margin-bottom: 10px; }
+#mid-grid { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-bottom: 0; align-items: start; }
+#mid-grid .card { margin-bottom: 10px; }
+/* Turn ratio card fixed width; channels card takes remaining space */
+#mid-grid > .card:first-child { min-width: 240px; }
+
+/* Cards */
+.card { background: var(--card); border: 1px solid var(--card-border); border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+.card-header { background: var(--header-bg); padding: 7px 12px; font-size: 12px; font-weight: bold; color: var(--accent); border-bottom: 1px solid var(--card-border); cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center; }
+.card-header .toggle { font-size: 10px; color: var(--text-dim); }
+.card-body { padding: 10px 12px; }
+.card-body.collapsed { display: none; }
+
+/* Form rows */
+.form-row { display: flex; align-items: center; margin-bottom: 5px; gap: 6px; }
+.form-row label { width: 130px; min-width: 130px; font-size: 11px; color: var(--text-dim); }
+.form-row .unit { width: 50px; min-width: 50px; font-size: 11px; color: var(--text-dim); text-align: left; }
+.form-row .note { flex: 1; font-size: 10px; color: var(--text-dim); }
+input[type="number"], input[type="text"] {
+  width: 100px; padding: 3px 6px; border-radius: 3px; border: 1px solid #444;
+  font-family: inherit; font-size: 12px; outline: none;
+  transition: border-color 0.2s;
+}
+input[type="number"]:focus, input[type="text"]:focus { border-color: var(--accent); }
+input.user-input { background: var(--yellow); color: #333; border-color: var(--yellow-border); }
+input.auto-calc { background: var(--blue); color: #1a2f5a; border-color: var(--blue-border); font-weight: bold; }
+input.gold-input { background: var(--gold-bg); color: #5a3e00; border-color: var(--gold-border); font-weight: bold; }
+input.warn { border-color: #ff6600 !important; background: #fff3e0 !important; }
+.field-warn { font-size: 10px; color: #ff8800; margin-left: 136px; margin-bottom: 3px; }
+
+/* PASS/FAIL badges */
+.badge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.badge { padding: 10px; border-radius: 6px; text-align: center; font-weight: bold; font-size: 13px; border: 2px solid transparent; }
+.badge .badge-label { font-size: 10px; font-weight: normal; color: inherit; opacity: 0.8; display: block; margin-bottom: 2px; }
+.badge .badge-val { font-size: 11px; opacity: 0.9; display: block; margin-top: 2px; }
+.badge.pass { background: var(--green); color: var(--green-text); border-color: #70ad47; }
+.badge.fail { background: var(--red); color: var(--red-text); border-color: #c00000; }
+.badge.na { background: #444; color: #aaa; border-color: #666; }
+
+/* Summary table */
+.sum-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+.sum-table th { background: var(--header-bg); color: var(--accent); padding: 4px 8px; font-size: 11px; text-align: left; border: 1px solid var(--card-border); }
+.sum-table td { padding: 4px 8px; font-size: 12px; border: 1px solid var(--card-border); }
+.sum-table tr:nth-child(even) td { background: rgba(255,255,255,0.03); }
+.sum-table td.val { font-weight: bold; color: #fff; }
+.sum-table td.gold { background: var(--gold-bg); color: #5a3e00; font-weight: bold; }
+
+/* Wire table */
+.wire-wrap { overflow-x: auto; }
+.wire-table { width: 100%; border-collapse: collapse; min-width: 700px; }
+.wire-table th { background: var(--header-bg); color: var(--accent); padding: 5px 6px; font-size: 10px; text-align: center; border: 1px solid var(--card-border); white-space: nowrap; }
+.wire-table td { padding: 4px 6px; font-size: 11px; border: 1px solid var(--card-border); text-align: center; }
+.wire-table tr:hover td { background: rgba(79,195,247,0.05); }
+.wire-table input[type="number"], .wire-table input[type="text"] { width: 70px; padding: 2px 4px; font-size: 11px; }
+.wire-table .auto-calc { width: 75px; }
+.margin-pos { background: var(--green); color: var(--green-text); font-weight: bold; border-radius: 3px; padding: 1px 4px; }
+.margin-neg { background: var(--red); color: var(--red-text); font-weight: bold; border-radius: 3px; padding: 1px 4px; }
+.btn { padding: 5px 12px; border-radius: 4px; border: none; cursor: pointer; font-family: inherit; font-size: 12px; font-weight: bold; transition: opacity 0.2s; }
+.btn:hover { opacity: 0.85; }
+.btn-primary { background: var(--accent); color: #000; }
+.btn-danger { background: #e74c3c; color: #fff; }
+.btn-secondary { background: #555; color: #fff; }
+.btn-gold { background: var(--gold); color: #333; }
+.btn-sm { padding: 3px 8px; font-size: 11px; }
+
+/* Preset bar */
+#preset-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#preset-bar select { padding: 4px 8px; background: var(--card); color: var(--text); border: 1px solid var(--card-border); border-radius: 4px; font-family: inherit; font-size: 12px; }
+#preset-name { width: 160px; }
+
+/* Tooltip */
+.tip { display: inline-block; cursor: help; color: var(--accent); font-size: 10px; margin-left: 3px; position: relative; }
+.tip:hover .tip-content { display: block; }
+.tip-content { display: none; position: absolute; z-index: 100; background: #333; color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 10px; white-space: pre; left: 20px; top: -4px; min-width: 200px; border: 1px solid #555; line-height: 1.5; }
+
+/* Section divider */
+.divider { border: none; border-top: 1px solid var(--card-border); margin: 8px 0; }
+.section-title { font-size: 11px; color: var(--accent); margin-bottom: 6px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
+
+/* Right panel sections */
+.right-section { margin-bottom: 12px; }
+.right-section .card-header { font-size: 12px; }
+
+/* Responsive */
+@media (max-width: 1100px) {
+  #top-grid { grid-template-columns: 1fr; }
+  #mid-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 960px) {
+  #main { flex-direction: column; }
+  #left-panel { width: 100%; min-width: unset; border-right: none; border-bottom: 2px solid var(--card-border); max-height: 50vh; }
+  #right-panel { max-height: 50vh; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div>
+      <h1>DCM Flyback Transformer Design Tool</h1>
+      <div class="subtitle">Discontinuous Conduction Mode — Real-time calculation</div>
+    </div>
+    <div id="preset-bar">
+      <input type="text" id="preset-name" class="user-input" placeholder="Preset name..." style="width:140px">
+      <button class="btn btn-gold btn-sm" onclick="savePreset()">Save</button>
+      <select id="preset-select" onchange="loadPreset(this.value)">
+        <option value="">— Load preset —</option>
+      </select>
+      <button class="btn btn-danger btn-sm" onclick="deletePreset()">Del</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <!-- LEFT PANEL: Inputs -->
+    <div id="left-panel">
+
+      <div id="top-grid">
+      <!-- Input Spec -->
+      <div class="card">
+        <div class="card-header" onclick="toggleCard(this)">
+          ① INPUT SPEC <span class="toggle">▲</span>
+        </div>
+        <div class="card-body">
+          <div class="section-title">Power &amp; Voltage</div>
+          <div class="form-row"><label>Pout <span class="tip">ⓘ<span class="tip-content">Output power</span></span></label><input type="number" id="Pout" class="user-input" value="7.47" step="0.01" oninput="recalc()"><span class="unit">W</span></div>
+          <div class="form-row"><label>η (Efficiency)</label><input type="number" id="eta" class="user-input" value="0.8" step="0.01" min="0.1" max="1" oninput="recalc()"><span class="unit">—</span></div>
+          <div class="form-row"><label>Pin <span class="tip">ⓘ<span class="tip-content">Pin = Pout / η</span></span></label><input type="number" id="Pin" class="auto-calc" readonly><span class="unit">W</span></div>
+          <div class="form-row"><label>Vin_Min</label><input type="number" id="Vin_Min" class="user-input" value="300" oninput="recalc()"><span class="unit">V</span></div>
+          <div class="form-row"><label>Vin_Max</label><input type="number" id="Vin_Max" class="user-input" value="850" oninput="recalc()"><span class="unit">V</span></div>
+          <div class="form-row"><label>Vout_main</label><input type="number" id="Vout_main" class="user-input" value="15" oninput="recalc()"><span class="unit">V</span></div>
+          <hr class="divider">
+          <div class="section-title">Switching &amp; Diode</div>
+          <div class="form-row"><label>Fsw</label><input type="number" id="Fsw" class="user-input" value="60" oninput="recalc()"><span class="unit">kHz</span></div>
+          <div class="form-row"><label>VD_F</label><input type="number" id="VD_F" class="user-input" value="0.9" step="0.1" oninput="recalc()"><span class="unit">V</span></div>
+          <div class="form-row"><label>Dmax_min</label><input type="number" id="Dmax_min" class="user-input" value="5" oninput="recalc()"><span class="unit">%</span></div>
+          <div class="form-row"><label>Dmax_max</label><input type="number" id="Dmax_max" class="user-input" value="50" oninput="recalc()"><span class="unit">%</span></div>
+          <hr class="divider">
+          <div class="section-title">MOSFET / Protection</div>
+          <div class="form-row"><label>VDS_max</label><input type="number" id="VDS_max_mosfet" class="user-input" value="1350" oninput="recalc()"><span class="unit">V</span></div>
+          <div class="form-row"><label>Ipk_Limit</label><input type="number" id="Ipk_Limit" class="user-input" value="1" step="0.1" oninput="recalc()"><span class="unit">A</span></div>
+        </div>
+      </div>
+
+      <!-- Core Data -->
+      <div class="card">
+        <div class="card-header" onclick="toggleCard(this)">
+          ② CORE DATA <span class="toggle">▲</span>
+        </div>
+        <div class="card-body">
+          <div class="form-row"><label>Core Name</label><input type="text" id="Core_name" class="user-input" value="EE2020" style="width:100px" oninput="recalc()"><span class="unit">—</span></div>
+          <div class="form-row"><label>Ae</label><input type="number" id="Ae" class="user-input" value="30.5" step="0.1" oninput="recalc()"><span class="unit">mm²</span></div>
+          <div class="form-row"><label>AL_zero</label><input type="number" id="AL_zero" class="user-input" value="1550" oninput="recalc()"><span class="unit">nH/N²</span></div>
+          <div class="form-row"><label>u0 <span class="tip">ⓘ<span class="tip-content">μ₀ = 4π × 10⁻⁷ H/m</span></span></label><input type="number" id="u0" class="auto-calc" readonly><span class="unit">H/m</span></div>
+          <div class="form-row"><label>Aire_gap <span class="tip">ⓘ<span class="tip-content">Air gap length. &lt;0.1mm: warn</span></span></label><input type="number" id="Aire_gap" class="user-input gold-input" value="0.3" step="0.01" oninput="recalc()"><span class="unit">mm</span></div>
+          <div id="airgap-warn" class="field-warn" style="display:none">⚠ Aire_gap &lt; 0.1mm — fringing effect caution</div>
+          <div class="form-row"><label>AL_g <span class="tip">ⓘ<span class="tip-content">AL_g = 1/(1/AL_zero_H + gap/(μ₀·Ae)) [nH/N²]</span></span></label><input type="number" id="AL_g" class="auto-calc" readonly><span class="unit">nH/N²</span></div>
+          <div class="form-row"><label>BM_set</label><input type="number" id="BM_set" class="user-input" value="0.3" step="0.01" oninput="recalc()"><span class="unit">T</span></div>
+          <div class="form-row"><label>delta_B <span class="tip">ⓘ<span class="tip-content">ΔB = Lp·Ipeak / (Np·Ae)\n(updated after STEP3)</span></span></label><input type="number" id="delta_B" class="auto-calc" readonly><span class="unit">T</span></div>
+          <hr class="divider">
+          <div class="section-title">Wire Data (Primary)</div>
+          <div class="form-row"><label>Wire Dia (bare)</label><input type="number" id="wire_dia_1st" class="user-input" value="0.16" step="0.01" oninput="recalc()"><span class="unit">mm</span></div>
+          <div class="form-row"><label>Wire Dia (coated)</label><input type="number" id="wire_dia_coated" class="user-input" value="0.2" step="0.01" oninput="recalc()"><span class="unit">mm</span></div>
+          <div class="form-row"><label>Bobbin Height</label><input type="number" id="bobbin_height" class="user-input" value="12.4" step="0.1" oninput="recalc()"><span class="unit">mm</span></div>
+          <div class="form-row"><label>Barrier Height</label><input type="number" id="barrier_height" class="user-input" value="2" step="0.1" oninput="recalc()"><span class="unit">mm</span></div>
+          <div class="form-row"><label>Winding Height <span class="tip">ⓘ<span class="tip-content">= bobbin - barrier</span></span></label><input type="number" id="winding_height" class="auto-calc" readonly><span class="unit">mm</span></div>
+          <div class="form-row"><label>Max Turns <span class="tip">ⓘ<span class="tip-content">= winding_height / wire_dia_coated</span></span></label><input type="number" id="max_turns" class="auto-calc" readonly><span class="unit">Turn</span></div>
+          <div class="form-row"><label>Current Density</label><input type="number" id="current_density" class="user-input" value="7" step="0.5" oninput="recalc()"><span class="unit">A/mm²</span></div>
+        </div>
+      </div>
+      </div><!-- end top-grid -->
+
+      <div id="mid-grid">
+      <!-- Turn Ratio & Lp -->
+      <div class="card">
+        <div class="card-header" onclick="toggleCard(this)">
+          ③ TURN RATIO &amp; Lp <span class="toggle">▲</span>
+        </div>
+        <div class="card-body">
+          <div class="section-title">Turn Ratio</div>
+          <div class="form-row"><label>n_max <span class="tip">ⓘ<span class="tip-content">n_max = (VDS_max - Vin_Min) / (Vout_main + VD_F)</span></span></label><input type="number" id="n_max" class="auto-calc" readonly><span class="unit">—</span></div>
+          <div class="form-row"><label>n_min <span class="tip">ⓘ<span class="tip-content">n_min = Vin_Min / ((Vout+VD_F)×(1/Dmax_max−1))</span></span></label><input type="number" id="n_min" class="auto-calc" readonly><span class="unit">—</span></div>
+          <div class="form-row"><label>Np <span class="tip">ⓘ<span class="tip-content">Primary turns (user set)</span></span></label><input type="number" id="Np" class="user-input gold-input" value="90" oninput="recalc()"><span class="unit">T</span></div>
+          <div class="form-row"><label>Ns (main) <span class="tip">ⓘ<span class="tip-content">Secondary turns (user set)</span></span></label><input type="number" id="Ns_main" class="user-input gold-input" value="10" oninput="recalc()"><span class="unit">T</span></div>
+          <div class="form-row"><label>n (Np/Ns)</label><input type="number" id="n_ratio" class="auto-calc" readonly><span class="unit">—</span></div>
+          <div class="form-row"><label>Vr <span class="tip">ⓘ<span class="tip-content">Vr = n × (Vout_main + VD_F)</span></span></label><input type="number" id="Vr" class="auto-calc" readonly><span class="unit">V</span></div>
+          <div class="form-row"><label>V_spike</label><input type="number" id="V_spike" class="user-input" value="200" oninput="recalc()"><span class="unit">V</span></div>
+          <hr class="divider">
+          <div class="section-title">Inductance</div>
+          <div class="form-row"><label>Lp_magnetic <span class="tip">ⓘ<span class="tip-content">Lp = μ₀·Np²·Ae / Aire_gap [μH]</span></span></label><input type="number" id="Lp_magnetic" class="auto-calc" readonly><span class="unit">μH</span></div>
+          <div class="form-row"><label>Lp_energy <span class="tip">ⓘ<span class="tip-content">Lp = Vin²·D² / (2·Pin·Fsw) [μH]</span></span></label><input type="number" id="Lp_energy" class="auto-calc" readonly><span class="unit">μH</span></div>
+          <div class="form-row"><label>Lp_set <span class="tip">ⓘ<span class="tip-content">User-set primary inductance</span></span></label><input type="number" id="Lp_set" class="user-input gold-input" value="1050" oninput="recalc()"><span class="unit">μH</span></div>
+        </div>
+      </div>
+
+      <!-- Channels (Wire table inputs) -->
+      <div class="card">
+        <div class="card-header" onclick="toggleCard(this)">
+          ④ WINDING CHANNELS <span class="toggle">▲</span>
+        </div>
+        <div class="card-body">
+          <div style="margin-bottom:8px; display:flex; gap:8px; align-items:center;">
+            <button class="btn btn-primary btn-sm" onclick="addChannel()">+ Add Channel</button>
+            <span style="font-size:10px; color:var(--text-dim)">Np (primary) is fixed</span>
+          </div>
+          <div id="channel-table-wrap" class="wire-wrap">
+            <table class="wire-table" id="ch-table">
+              <thead>
+                <tr>
+                  <th>Name</th><th>Tab</th><th>Winding</th>
+                  <th>Vo[V]</th><th>Iout[A]</th><th>Ns.set</th>
+                  <th>Set Dia[mm]</th>
+                  <th>Ipk[A]</th><th>Irms[A]</th>
+                  <th>Ns.cal</th><th>Vo.Cal[V]</th><th>Vrrm[V]</th>
+                  <th>Set A[mm²]</th><th>Cal A[mm²]</th>
+                  <th>Margin%</th><th></th>
+                </tr>
+              </thead>
+              <tbody id="ch-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      </div><!-- end mid-grid -->
+
+    </div><!-- end left panel -->
+
+    <!-- RIGHT PANEL: Results -->
+    <div id="right-panel">
+
+      <!-- PASS/FAIL badges -->
+      <div class="card right-section">
+        <div class="card-header">DESIGN VERIFICATION</div>
+        <div class="card-body">
+          <div class="badge-grid">
+            <div class="badge na" id="badge-dcm">
+              <span class="badge-label">DCM Check</span>
+              D_on + D_off ≤ 1
+              <span class="badge-val" id="badge-dcm-val">—</span>
+            </div>
+            <div class="badge na" id="badge-ipk">
+              <span class="badge-label">Ipeak Limit</span>
+              Ipeak &lt; Ipk_Limit
+              <span class="badge-val" id="badge-ipk-val">—</span>
+            </div>
+            <div class="badge na" id="badge-pwr">
+              <span class="badge-label">Power Check</span>
+              P_set &gt; Pin
+              <span class="badge-val" id="badge-pwr-val">—</span>
+            </div>
+            <div class="badge na" id="badge-vds">
+              <span class="badge-label">VDS Check</span>
+              VDS_calc &lt; VDS_max
+              <span class="badge-val" id="badge-vds-val">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Key Results Summary -->
+      <div class="card right-section">
+        <div class="card-header">KEY RESULTS SUMMARY</div>
+        <div class="card-body">
+          <table class="sum-table">
+            <tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Notes</th></tr>
+            <tr><td>Pin</td><td class="val" id="s-Pin">—</td><td>W</td><td>Pout / η</td></tr>
+            <tr><td>u0</td><td class="val" id="s-u0">1.257×10⁻⁶</td><td>H/m</td><td>const</td></tr>
+            <tr><td>AL_g</td><td class="val" id="s-ALg">—</td><td>nH/N²</td><td>gapped</td></tr>
+            <tr><td>n_max</td><td class="val" id="s-nmax">—</td><td>—</td><td></td></tr>
+            <tr><td>n_min</td><td class="val" id="s-nmin">—</td><td>—</td><td></td></tr>
+            <tr><td class="gold">n (Np/Ns)</td><td class="gold" id="s-n">—</td><td>—</td><td>set</td></tr>
+            <tr><td>Vr</td><td class="val" id="s-Vr">—</td><td>V</td><td>reflected</td></tr>
+            <tr><td>Lp_magnetic</td><td class="val" id="s-Lpmagn">—</td><td>μH</td><td>from gap</td></tr>
+            <tr><td>Lp_energy</td><td class="val" id="s-Lpenergy">—</td><td>μH</td><td>from power</td></tr>
+            <tr><td class="gold">Lp_set</td><td class="gold" id="s-Lpset">—</td><td>μH</td><td>user set</td></tr>
+            <tr><td>D_on</td><td class="val" id="s-Don">—</td><td>%</td><td>primary on</td></tr>
+            <tr><td>D_off</td><td class="val" id="s-Doff">—</td><td>%</td><td>secondary on</td></tr>
+            <tr><td>D_on+D_off</td><td class="val" id="s-Dsum">—</td><td>%</td><td>DCM margin</td></tr>
+            <tr><td>Ipeak</td><td class="val" id="s-Ipk">—</td><td>A</td><td>primary peak</td></tr>
+            <tr><td>P_set</td><td class="val" id="s-Pset">—</td><td>W</td><td>energy calc</td></tr>
+            <tr><td>VDS_calc</td><td class="val" id="s-VDS">—</td><td>V</td><td>Vin+Vr+spike</td></tr>
+            <tr><td>delta_B</td><td class="val" id="s-dB">—</td><td>T</td><td>flux swing</td></tr>
+            <tr><td>max_turns</td><td class="val" id="s-maxT">—</td><td>Turn</td><td>bobbin limit</td></tr>
+          </table>
+        </div>
+      </div>
+
+      <!-- Wire Results Table -->
+      <div class="card right-section">
+        <div class="card-header">WIRE TABLE (RESULTS)</div>
+        <div class="card-body">
+          <div class="wire-wrap">
+            <table class="wire-table" id="result-wire-table">
+              <thead>
+                <tr>
+                  <th>Ch</th><th>Tab</th><th>Winding</th>
+                  <th>Ipk[A]</th><th>Irms[A]</th>
+                  <th>Ns.cal</th><th>Ns.set</th>
+                  <th>Vo.Cal[V]</th><th>Vrrm[V]</th>
+                  <th>SetDia[mm]</th><th>SetA[mm²]</th><th>CalA[mm²]</th>
+                  <th>Margin%</th>
+                </tr>
+              </thead>
+              <tbody id="result-wire-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- end right panel -->
+  </div>
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────
+window.S = {};
+
+// ─── Default channels ────────────────────────────────────────
+const DEFAULT_CHANNELS = [
+  { name:'Np',    tab:'W1,W2', winding:'1-3',   Vo:0,    Iout:0,     Ns_set:90,  Set_Dia:0.16, is_primary:true  },
+  { name:'PV15',  tab:'W4',    winding:'6-7',   Vo:15,   Iout:0.200, Ns_set:10,  Set_Dia:0.30, is_primary:false },
+  { name:'NV15',  tab:'W5',    winding:'5-6',   Vo:-15,  Iout:0.010, Ns_set:10,  Set_Dia:0.30, is_primary:false },
+  { name:'IPV24', tab:'W3',    winding:'10-11', Vo:24,   Iout:0.180, Ns_set:16,  Set_Dia:0.30, is_primary:false },
+];
+let channels = JSON.parse(JSON.stringify(DEFAULT_CHANNELS));
+
+// ─── Toggle card ─────────────────────────────────────────────
+function toggleCard(header) {
+  const body = header.nextElementSibling;
+  const tog = header.querySelector('.toggle');
+  if (body.classList.contains('collapsed')) {
+    body.classList.remove('collapsed');
+    tog.textContent = '▲';
+  } else {
+    body.classList.add('collapsed');
+    tog.textContent = '▼';
+  }
+}
+
+// ─── Helpers ─────────────────────────────────────────────────
+function v(id) { return parseFloat(document.getElementById(id).value) || 0; }
+function sv(id, val, decimals=4) {
+  const el = document.getElementById(id);
+  if (el) el.value = isFinite(val) ? +val.toFixed(decimals) : '';
+}
+function setBadge(id, valId, pass, label, unit='') {
+  const el = document.getElementById(id);
+  const velEl = document.getElementById(valId);
+  el.className = 'badge ' + (pass ? 'pass' : 'fail');
+  if (velEl) velEl.textContent = label;
+}
+function setSummary(id, val, decimals=4) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = isFinite(val) ? +val.toFixed(decimals) : '—';
+}
+
+// ─── Main recalc ─────────────────────────────────────────────
+function recalc() {
+  const Pout      = v('Pout');
+  const eta       = v('eta') || 0.001;
+  const Pin       = Pout / eta;
+  const Vin_Min   = v('Vin_Min');
+  const Vin_Max   = v('Vin_Max');
+  const Vout_main = v('Vout_main');
+  const Fsw_kHz   = v('Fsw');
+  const Fsw_Hz    = Fsw_kHz * 1e3;
+  const VD_F      = v('VD_F');
+  const Dmax_max  = v('Dmax_max') / 100;
+  const VDS_max   = v('VDS_max_mosfet');
+  const Ipk_Limit = v('Ipk_Limit');
+  const Ae_mm2    = v('Ae');
+  const Ae_m2     = Ae_mm2 * 1e-6;
+  const AL_zero_nH = v('AL_zero');
+  const AL_zero_H = AL_zero_nH * 1e-9;
+  const Aire_gap_mm = v('Aire_gap');
+  const Aire_gap_m  = Aire_gap_mm * 1e-3;
+  const BM_set    = v('BM_set');
+  const wire_dia_coated = v('wire_dia_coated');
+  const bobbin_h  = v('bobbin_height');
+  const barrier_h = v('barrier_height');
+  const J         = v('current_density');
+  const Np        = v('Np');
+  const Ns_main   = v('Ns_main');
+  const Lp_set_uH = v('Lp_set');
+  const Lp_set_H  = Lp_set_uH * 1e-6;
+  const V_spike   = v('V_spike');
+
+  // STEP 1 derived
+  sv('Pin', Pin, 4);
+
+  // STEP 2: Core
+  const u0 = 4 * Math.PI * 1e-7;
+  sv('u0', u0, 7);
+  // AL_g: gapped inductance factor [nH/N²]
+  // EE core: effective gap = Aire_gap/3 (center leg contribution)
+  const gap_eff_m = Aire_gap_m / 3;
+  const AL_g_H = 1 / (1/AL_zero_H + gap_eff_m/(u0*Ae_m2));
+  const AL_g_nH = AL_g_H * 1e9;
+  sv('AL_g', AL_g_nH, 2);
+  // Wire
+  const winding_height = bobbin_h - barrier_h;
+  const max_turns = winding_height / wire_dia_coated;
+  sv('winding_height', winding_height, 2);
+  sv('max_turns', Math.floor(max_turns), 0);
+  // Airgap warn
+  document.getElementById('airgap-warn').style.display = Aire_gap_mm < 0.1 ? 'block' : 'none';
+  if (Aire_gap_mm < 0.1) document.getElementById('Aire_gap').classList.add('warn');
+  else document.getElementById('Aire_gap').classList.remove('warn');
+
+  // STEP 3: Turn ratio
+  // n_max: VDS limit (no VD_F, no spike — steady-state constraint)
+  const n_max = (VDS_max - Vin_Min) / Vout_main;
+  const n     = Np / (Ns_main || 1);
+  const Vr    = n * (Vout_main + VD_F);
+
+  // Lp calculations
+  // Lp_magnetic uses full Aire_gap (magnetic path through gap)
+  const Lp_magnetic_H = (u0 * Np*Np * Ae_m2) / (Aire_gap_m || 1e-9);
+  const Lp_magnetic_uH = Lp_magnetic_H * 1e6;
+  const Lp_energy_H  = (Vin_Min*Vin_Min * Dmax_max*Dmax_max) / (2 * Pin * Fsw_Hz);
+  const Lp_energy_uH = Lp_energy_H * 1e6;
+  sv('Lp_magnetic', Lp_magnetic_uH, 2);
+  sv('Lp_energy', Lp_energy_uH, 2);
+
+  // D_on from Lp_magnetic (actual operating point from gap design)
+  const D_on  = Math.sqrt(2 * Pin * Lp_magnetic_H * Fsw_Hz) / Vin_Min;
+  const D_off = D_on * Vin_Min / (Vr || 1e-9);
+
+  // n_min: DCM constraint using computed D_on
+  const n_min = Vin_Min / ((Vout_main + VD_F) * (1/(D_on||1e-9) - 1));
+
+  sv('n_max', n_max, 2);
+  sv('n_min', n_min, 2);
+  sv('n_ratio', n, 4);
+  sv('Vr', Vr, 2);
+
+  // Ipeak, P_set: Ipeak from D_on, P_set verifies Lp_set capacity
+  const Ipeak = 2 * Pin / (Vin_Min * (D_on || 1e-9));
+  const P_set = 0.5 * Lp_set_H * Ipeak*Ipeak * Fsw_Hz;
+  const VDS_calc = Vin_Max + Vr + V_spike;
+
+  // delta_B
+  const delta_B = (Lp_set_H * Ipeak) / (Np * Ae_m2);
+  sv('delta_B', delta_B, 4);
+
+  // PASS/FAIL
+  const dcm_pass  = (D_on + D_off) <= 1.0;
+  const ipk_pass  = Ipeak < Ipk_Limit;
+  const pwr_pass  = P_set > Pin;
+  const vds_pass  = VDS_calc < VDS_max;
+
+  setBadge('badge-dcm','badge-dcm-val', dcm_pass,
+    `D_on+D_off = ${((D_on+D_off)*100).toFixed(2)}%`);
+  setBadge('badge-ipk','badge-ipk-val', ipk_pass,
+    `Ipeak = ${Ipeak.toFixed(3)}A / Lim ${Ipk_Limit}A`);
+  setBadge('badge-pwr','badge-pwr-val', pwr_pass,
+    `P_set = ${P_set.toFixed(3)}W / Pin ${Pin.toFixed(3)}W`);
+  setBadge('badge-vds','badge-vds-val', vds_pass,
+    `VDS = ${VDS_calc.toFixed(1)}V / Max ${VDS_max}V`);
+
+  // Summary right panel
+  setSummary('s-Pin',    Pin,   4);
+  setSummary('s-u0',     u0,    7);
+  setSummary('s-ALg',    AL_g_nH, 2);
+  setSummary('s-nmax',   n_max, 2);
+  setSummary('s-nmin',   n_min, 2);
+  setSummary('s-n',      n,     2);
+  setSummary('s-Vr',     Vr,    2);
+  setSummary('s-Lpmagn', Lp_magnetic_uH, 2);
+  setSummary('s-Lpenergy',Lp_energy_uH, 2);
+  setSummary('s-Lpset',  Lp_set_uH, 0);
+  setSummary('s-Don',    D_on*100, 2);
+  setSummary('s-Doff',   D_off*100, 2);
+  setSummary('s-Dsum',   (D_on+D_off)*100, 2);
+  setSummary('s-Ipk',    Ipeak, 4);
+  setSummary('s-Pset',   P_set, 4);
+  setSummary('s-VDS',    VDS_calc, 1);
+  setSummary('s-dB',     delta_B, 4);
+  setSummary('s-maxT',   Math.floor(max_turns), 0);
+
+  // Store in global S
+  window.S = { Pin, Vin_Min, Vin_Max, Vout_main, Fsw_Hz, VD_F, Dmax_max,
+    Np, n, Vr, D_on, D_off, Ipeak, J, wire_dia_coated };
+
+  // STEP 4: Update wire channel calcs
+  updateChannelCalcs();
+}
+
+// ─── Channel table rendering ─────────────────────────────────
+function renderChannelTable() {
+  const tbody = document.getElementById('ch-tbody');
+  tbody.innerHTML = '';
+  channels.forEach((ch, i) => {
+    const tr = document.createElement('tr');
+    const isPrimary = ch.is_primary;
+    tr.innerHTML = `
+      <td><input type="text" value="${ch.name}" class="user-input" style="width:55px" onchange="channels[${i}].name=this.value; recalc()"></td>
+      <td><input type="text" value="${ch.tab}" class="user-input" style="width:55px" onchange="channels[${i}].tab=this.value"></td>
+      <td><input type="text" value="${ch.winding}" class="user-input" style="width:55px" onchange="channels[${i}].winding=this.value"></td>
+      <td>${isPrimary ? '<span style="color:var(--text-dim)">—</span>' : `<input type="number" value="${ch.Vo}" class="user-input" style="width:60px" onchange="channels[${i}].Vo=parseFloat(this.value)||0; recalc()">`}</td>
+      <td>${isPrimary ? '<span style="color:var(--text-dim)">auto</span>' : `<input type="number" value="${ch.Iout}" step="0.001" class="user-input" style="width:60px" onchange="channels[${i}].Iout=parseFloat(this.value)||0; recalc()">`}</td>
+      <td>${isPrimary ? `<span style="color:var(--text-dim)">${ch.Ns_set}</span>` : `<input type="number" value="${ch.Ns_set}" class="user-input gold-input" style="width:55px" onchange="channels[${i}].Ns_set=parseFloat(this.value)||1; recalc()">`}</td>
+      <td><input type="number" value="${ch.Set_Dia}" step="0.01" class="user-input" style="width:60px" onchange="channels[${i}].Set_Dia=parseFloat(this.value)||0; recalc()"></td>
+      <td class="auto-calc ch-ipk-${i}">—</td>
+      <td class="auto-calc ch-irms-${i}">—</td>
+      <td class="auto-calc ch-nscal-${i}">—</td>
+      <td class="auto-calc ch-vocal-${i}">—</td>
+      <td class="auto-calc ch-vrrm-${i}">—</td>
+      <td class="auto-calc ch-seta-${i}">—</td>
+      <td class="auto-calc ch-cala-${i}">—</td>
+      <td class="ch-margin-${i}">—</td>
+      <td>${isPrimary ? '' : `<button class="btn btn-danger btn-sm" onclick="removeChannel(${i})">✕</button>`}</td>`;
+    tbody.appendChild(tr);
+  });
+  updateChannelCalcs();
+}
+
+function updateChannelCalcs() {
+  const S = window.S;
+  if (!S || !S.D_on) return;
+  const { Pin, Vin_Min, Vin_Max, Vout_main, VD_F, D_on, D_off, Ipeak, Np, n, Vr, J } = S;
+  const resultTbody = document.getElementById('result-wire-tbody');
+  resultTbody.innerHTML = '';
+
+  channels.forEach((ch, i) => {
+    let ipk, irms, ns_cal, vo_cal, vrrm_cal;
+    const isPrimary = ch.is_primary;
+
+    if (isPrimary) {
+      ipk   = Ipeak;
+      irms  = Ipeak * Math.sqrt(D_on / 3);
+      ns_cal = Np;
+      vo_cal = null;
+      vrrm_cal = null;
+    } else {
+      const Iout = ch.Iout;
+      if (D_off > 0) {
+        ipk  = Iout * 2 / D_off;
+        irms = ipk * Math.sqrt(D_off / 3);
+      } else {
+        ipk = 0; irms = 0;
+      }
+      ns_cal   = Np * (Math.abs(ch.Vo) + VD_F) / (Vr || 1);
+      vo_cal   = (ch.Ns_set * Vr / Np) - VD_F;
+      vrrm_cal = Vin_Max / (Np / (ch.Ns_set || 1)) + VD_F;
+    }
+
+    const Set_Dia_A = Math.PI * Math.pow(ch.Set_Dia / 2, 2);
+    const Cal_Dia_A = irms / (J || 1);
+    const margin    = Cal_Dia_A > 0 ? (Set_Dia_A - Cal_Dia_A) / Cal_Dia_A * 100 : Infinity;
+
+    // Update input table cells
+    const setCell = (cls, val, dec=3) => {
+      const el = document.querySelector(`.${cls}`);
+      if (el) el.textContent = isFinite(val) ? +val.toFixed(dec) : '—';
+    };
+    setCell(`ch-ipk-${i}`,   ipk,   3);
+    setCell(`ch-irms-${i}`,  irms,  3);
+    setCell(`ch-nscal-${i}`, ns_cal, 1);
+    setCell(`ch-vocal-${i}`, vo_cal !== null ? vo_cal : NaN, 2);
+    setCell(`ch-vrrm-${i}`,  vrrm_cal !== null ? vrrm_cal : NaN, 1);
+    setCell(`ch-seta-${i}`,  Set_Dia_A, 4);
+    setCell(`ch-cala-${i}`,  Cal_Dia_A, 4);
+
+    const mEl = document.querySelector(`.ch-margin-${i}`);
+    if (mEl) {
+      if (!isFinite(margin)) {
+        mEl.innerHTML = '<span class="margin-pos">∞</span>';
+      } else {
+        const cls2 = margin >= 0 ? 'margin-pos' : 'margin-neg';
+        mEl.innerHTML = `<span class="${cls2}">${margin.toFixed(0)}%</span>`;
+      }
+    }
+
+    // Result wire table row
+    const tr = document.createElement('tr');
+    const marginHtml = !isFinite(margin) ? '<span class="margin-pos">∞</span>'
+      : `<span class="${margin >= 0 ? 'margin-pos' : 'margin-neg'}">${margin.toFixed(0)}%</span>`;
+    tr.innerHTML = `
+      <td><b>${ch.name}</b></td>
+      <td>${ch.tab}</td>
+      <td>${ch.winding}</td>
+      <td>${ipk.toFixed(3)}</td>
+      <td>${irms.toFixed(3)}</td>
+      <td>${ns_cal.toFixed(1)}</td>
+      <td>${ch.Ns_set}</td>
+      <td>${vo_cal !== null ? vo_cal.toFixed(2) : '—'}</td>
+      <td>${vrrm_cal !== null ? vrrm_cal.toFixed(1) : '—'}</td>
+      <td>${ch.Set_Dia}</td>
+      <td>${Set_Dia_A.toFixed(4)}</td>
+      <td>${Cal_Dia_A.toFixed(4)}</td>
+      <td>${marginHtml}</td>`;
+    resultTbody.appendChild(tr);
+  });
+}
+
+function addChannel() {
+  channels.push({ name:`CH${channels.length}`, tab:'—', winding:'—', Vo:0, Iout:0, Ns_set:1, Set_Dia:0.1, is_primary:false });
+  renderChannelTable();
+}
+
+function removeChannel(i) {
+  if (channels[i].is_primary) return;
+  channels.splice(i, 1);
+  renderChannelTable();
+}
+
+// ─── Preset management ───────────────────────────────────────
+function getInputState() {
+  const ids = ['Pout','eta','Vin_Min','Vin_Max','Vout_main','Fsw','VD_F','Dmax_min','Dmax_max',
+    'VDS_max_mosfet','Ipk_Limit','Core_name','Ae','AL_zero','Aire_gap','BM_set',
+    'wire_dia_1st','wire_dia_coated','bobbin_height','barrier_height','current_density',
+    'Np','Ns_main','Lp_set','V_spike'];
+  const state = {};
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) state[id] = el.value;
+  });
+  state._channels = JSON.parse(JSON.stringify(channels));
+  return state;
+}
+
+function applyInputState(state) {
+  Object.keys(state).forEach(key => {
+    if (key === '_channels') return;
+    const el = document.getElementById(key);
+    if (el) el.value = state[key];
+  });
+  if (state._channels) {
+    channels = JSON.parse(JSON.stringify(state._channels));
+    renderChannelTable();
+  }
+  recalc();
+}
+
+function savePreset() {
+  const name = document.getElementById('preset-name').value.trim();
+  if (!name) { alert('Enter a preset name'); return; }
+  const presets = JSON.parse(localStorage.getItem('dcm_presets') || '{}');
+  presets[name] = getInputState();
+  localStorage.setItem('dcm_presets', JSON.stringify(presets));
+  refreshPresetList();
+  document.getElementById('preset-name').value = '';
+}
+
+function loadPreset(name) {
+  if (!name) return;
+  const presets = JSON.parse(localStorage.getItem('dcm_presets') || '{}');
+  if (presets[name]) applyInputState(presets[name]);
+}
+
+function deletePreset() {
+  const sel = document.getElementById('preset-select');
+  const name = sel.value;
+  if (!name) return;
+  const presets = JSON.parse(localStorage.getItem('dcm_presets') || '{}');
+  delete presets[name];
+  localStorage.setItem('dcm_presets', JSON.stringify(presets));
+  refreshPresetList();
+}
+
+function refreshPresetList() {
+  const sel = document.getElementById('preset-select');
+  const presets = JSON.parse(localStorage.getItem('dcm_presets') || '{}');
+  sel.innerHTML = '<option value="">— Load preset —</option>';
+  Object.keys(presets).forEach(name => {
+    const opt = document.createElement('option');
+    opt.value = name; opt.textContent = name;
+    sel.appendChild(opt);
+  });
+}
+
+// ─── Built-in default preset ─────────────────────────────────
+function initDefaultPreset() {
+  const presets = JSON.parse(localStorage.getItem('dcm_presets') || '{}');
+  if (!presets['EE2020 Default']) {
+    const state = getInputState();
+    presets['EE2020 Default'] = state;
+    localStorage.setItem('dcm_presets', JSON.stringify(presets));
+  }
+  refreshPresetList();
+}
+
+// ─── Init ────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  renderChannelTable();
+  recalc();
+  initDefaultPreset();
+});
+</script>
+</body>
+</html>
