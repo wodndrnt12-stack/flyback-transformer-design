@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>D2_7 — DCM Waveform Visualization</title>
+<style>
+/* ============================================================
+   D2_7: D2_6 기반 + DCM 파형 시각화 추가
+   ============================================================ */
+:root {
+  --bg:        #e8ecf2;
+  --white:     #ffffff;
+  --surface:   #f8faff;
+  --border:    #d0daea;
+  --border2:   #b0c4de;
+
+  --hdr:       #1a3560;
+  --hdr2:      #243f72;
+  --sub1:      #2e5fa3;
+  --sub2:      #3a6fbb;
+
+  --text:      #1a2a3a;
+  --dim:       #5a6a80;
+  --dim2:      #8090a8;
+
+  --c-input:   #fffcf0;   --c-input-b: #e8d870; --c-input-t: #4a3800;
+  --c-calc:    #eef5ff;   --c-calc-b:  #a0bce0; --c-calc-t:  #1a3a6a;
+  --c-key:     #fff8e6;   --c-key-b:   #e0b840; --c-key-t:   #5a3a00;
+  --c-pass:    #edfaf3;   --c-pass-b:  #80d0a8; --c-pass-t:  #165a38;
+  --c-fail:    #fff0f0;   --c-fail-b:  #f0a0a0; --c-fail-t:  #8a1010;
+
+  --accent:    #2a6dd9;
+
+  --don-bg:    #4a90d9;
+  --doff-bg:   #7bc8a0;
+  --dead-bg:   #e8f0f8;
+  --dead-t:    #6a85a8;
+
+  --flux-safe: #c8e6c9;
+
+  /* 파형 색상 */
+  --wf-vgs:    #2a6dd9;
+  --wf-vds:    #c04820;
+  --wf-ip:     #4a8c20;
+  --wf-is:     #8a4090;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  background: var(--bg);
+}
+body {
+  font-family: 'Segoe UI', 'Malgun Gothic', sans-serif;
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* ── 전체 컨테이너 (스크롤 가능) ── */
+#app {
+  width: 100vw;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+/* ── HEADER ── */
+#hdr {
+  background: linear-gradient(135deg, var(--hdr) 0%, var(--hdr2) 100%);
+  padding: 0 14px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(26,53,96,0.3);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+#hdr .brand { display: flex; flex-direction: column; }
+#hdr .title { font-size: 13px; font-weight: 700; color: #e8f0ff; letter-spacing: 0.3px; }
+#hdr .sub   { font-size: 9px; color: #8aabdc; margin-top: 1px; }
+#hdr .divider { width: 1px; height: 22px; background: rgba(255,255,255,0.15); }
+#hdr .meta  { font-size: 10px; color: #8aabdc; }
+.preset-row { margin-left: auto; display: flex; gap: 5px; align-items: center; }
+.preset-row input, .preset-row select {
+  padding: 3px 7px; border-radius: 3px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.1);
+  color: #e8f0ff; font-size: 10px;
+  font-family: inherit; outline: none;
+}
+.preset-row select option { background: var(--hdr); color: white; }
+.btn { padding: 3px 9px; border-radius: 3px; font-size: 10px; font-weight: 600; cursor: pointer; border: none; font-family: inherit; }
+.btn-save { background: #ffc000; color: #3a2000; }
+.btn-del  { background: rgba(255,80,80,0.25); color: #ffaaaa; border: 1px solid rgba(255,80,80,0.3); }
+
+/* ── PAGE 1: MAIN LAYOUT ── */
+#page1 {
+  display: flex;
+  height: calc(100vh - 40px);
+  flex-shrink: 0;
+}
+#left {
+  width: 50%;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border-right: 2px solid var(--border2);
+  background: #f0f4fa;
+}
+#right {
+  width: 25%;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+#spacer {
+  width: 25%;
+  background: var(--surface);
+  overflow-y: auto;
+  padding: 8px;
+}
+
+/* ── TABLE SYSTEM ── */
+.xtable { width: 100%; border-collapse: collapse; margin-bottom: 6px; font-size: 10px; }
+.xtable thead tr.th-main th {
+  background: var(--sub1); color: #ddeeff;
+  padding: 3px 6px; text-align: left; font-size: 10px; font-weight: 600;
+  border: 1px solid var(--sub1); letter-spacing: 0.2px;
+}
+.xtable thead tr.th-col th {
+  background: var(--hdr); color: #8aabdc;
+  padding: 2px 4px; text-align: center; font-size: 8px; font-weight: 400;
+  border: 1px solid #2a4a72; text-transform: uppercase; letter-spacing: 0.3px;
+}
+.xtable tbody td {
+  padding: 2px 5px; border: 1px solid var(--border);
+  vertical-align: middle; background: var(--white);
+}
+.xtable tbody tr:nth-child(even) td { background: #f4f8ff; }
+.xtable tbody tr:hover td { background: #e8f0ff !important; transition: background .1s; }
+
+.td-lbl  { color: var(--dim); font-size: 9px; min-width: 85px; background: #f0f4fa !important; }
+.td-unit { color: var(--dim2); font-size: 9px; text-align: center; min-width: 30px; background: #f0f4fa !important; font-family: 'Consolas', monospace; }
+.td-note { color: var(--dim2); font-size: 8px; background: #f0f4fa !important; font-style: italic; }
+
+.td-inp  { background: var(--c-input) !important; text-align: center; }
+.td-cal  { background: var(--c-calc)  !important; color: var(--c-calc-t); font-weight: 600; font-family: 'Consolas', monospace; text-align: center; }
+.td-key  { background: var(--c-key)   !important; font-weight: 700; font-family: 'Consolas', monospace; text-align: center; }
+.td-pass { background: var(--c-pass)  !important; color: var(--c-pass-t); font-weight: 700; font-family: 'Consolas', monospace; text-align: center; }
+.td-fail { background: var(--c-fail)  !important; color: var(--c-fail-t); font-weight: 700; font-family: 'Consolas', monospace; text-align: center; }
+
+.xtable input {
+  width: 65px; padding: 1px 3px;
+  border: 1px solid transparent; background: transparent;
+  font-family: 'Consolas', monospace; font-size: 10px;
+  outline: none; color: var(--text); text-align: center;
+}
+.td-inp input { color: var(--c-input-t); border-color: var(--c-input-b); }
+.td-key input { color: var(--c-key-t);   border-color: var(--c-key-b); }
+.xtable input:focus { background: white !important; border-color: var(--accent) !important; border-radius: 2px; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; }
+
+/* ── SECTION BOX ── */
+.section-box {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.section-title {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--hdr);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ── JUDGMENT BADGES ── */
+.kpi-badges {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.kpi {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 3px 10px; min-width: 50px;
+  border-radius: 3px; border: 1px solid;
+  line-height: 1.2;
+}
+.kpi .kn { font-size: 8px; }
+.kpi .kv { font-size: 10px; font-weight: 700; }
+.kpi.pass { background: var(--c-pass); border-color: var(--c-pass-b); color: var(--c-pass-t); }
+.kpi.fail { background: var(--c-fail); border-color: var(--c-fail-b); color: var(--c-fail-t); }
+
+/* ── KPI CARDS ── */
+.kpi-cards { display: grid; grid-template-columns: repeat(2,1fr); gap: 4px; margin-bottom: 8px; }
+.kcard {
+  background: var(--white); border: 1px solid var(--border);
+  border-radius: 4px; padding: 5px 6px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.03);
+  border-top: 2px solid var(--border2);
+  text-align: center;
+}
+.kcard.pass-k { border-top-color: var(--c-pass-b); background: var(--c-pass); }
+.kcard.key-k  { border-top-color: var(--c-key-b); background: #fffdf5; }
+.kcard .kl { font-size: 7px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 1px; }
+.kcard .kv { font-size: 12px; font-weight: 700; color: var(--hdr); font-family: 'Consolas', monospace; }
+.kcard .ku { font-size: 8px; color: var(--dim); margin-left: 1px; }
+.kcard.pass-k .kv { color: var(--c-pass-t); }
+.kcard.key-k  .kv { color: var(--c-key-t); }
+
+/* ── DCM DUTY BAR ── */
+.bar-wrap {
+  background: var(--white); border: 1px solid var(--border);
+  border-radius: 4px; padding: 6px 8px; margin-bottom: 8px;
+}
+.bar-title {
+  font-size: 8px; font-weight: 600; color: var(--dim);
+  text-transform: uppercase; letter-spacing: 0.4px;
+  margin-bottom: 4px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.dcm-status {
+  font-size: 8px; font-weight: 700; color: var(--c-pass-t);
+  background: var(--c-pass); border: 1px solid var(--c-pass-b);
+  padding: 1px 5px; border-radius: 2px;
+}
+.duty-bar {
+  display: flex; height: 18px;
+  border-radius: 2px; overflow: hidden; border: 1px solid var(--border2);
+}
+.duty-seg { display: flex; align-items: center; justify-content: center; font-size: 7px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.duty-seg.don  { background: linear-gradient(135deg, #3a80c9, #5a9ee9); color: white; }
+.duty-seg.doff { background: linear-gradient(135deg, #5ab888, #7cd8a8); color: white; }
+.duty-seg.dead { background: var(--dead-bg); color: var(--dead-t); flex: 1; font-weight: 400; font-size: 7px; }
+.duty-legend { display: flex; gap: 6px; margin-top: 3px; font-size: 7px; color: var(--dim); flex-wrap: wrap; }
+.duty-legend span { display: flex; align-items: center; gap: 2px; }
+.dot { width: 6px; height: 6px; border-radius: 1px; display: inline-block; }
+
+/* ── FLUX GAUGE ── */
+.margin-pct { font-size: 10px; font-weight: 700; color: var(--c-pass-t); font-family: 'Consolas', monospace; }
+.flux-bar {
+  display: flex; height: 16px;
+  border-radius: 2px; overflow: hidden; border: 1px solid var(--border2);
+}
+.flux-used-seg {
+  background: linear-gradient(90deg, #c04820, #e06848);
+  color: white; font-size: 7px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  white-space: nowrap; overflow: hidden;
+}
+.flux-margin-seg {
+  background: linear-gradient(90deg, #a8d8b0, var(--flux-safe));
+  color: #1a5a28; font-size: 7px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center;
+  flex: 1;
+}
+.flux-scale { display: flex; justify-content: space-between; font-size: 7px; color: var(--dim2); margin-top: 2px; font-family: 'Consolas', monospace; }
+
+/* ── RESULT TABLE ── */
+.result-section {
+  background: var(--white); border: 1px solid var(--border);
+  border-radius: 4px; overflow: hidden; margin-bottom: 8px;
+}
+.result-section .section-hdr {
+  background: var(--sub1); color: #ddeeff;
+  padding: 4px 8px; font-size: 9px; font-weight: 600;
+}
+.result-section .xtable { font-size: 9px; }
+.result-section .td-lbl { font-size: 8px; min-width: 70px; }
+.result-section .td-unit { font-size: 8px; min-width: 25px; }
+.result-section .td-note { font-size: 7px; }
+
+/* ══════════════════════════════════════════════════════════════
+   WAVEFORM VISUALIZATION STYLES
+   ══════════════════════════════════════════════════════════════ */
+#waveform-panel {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.wf-title {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--hdr);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+#wf-svg {
+  flex: 1;
+  width: 100%;
+  min-height: 500px;
+}
+
+/* 구간 배경색 */
+.zone-don  { fill: #4a90d9; fill-opacity: 0.12; }
+.zone-doff { fill: #7bc8a0; fill-opacity: 0.12; }
+.zone-dead { fill: #e8f0f8; fill-opacity: 0.5;  }
+
+/* 파형 선 스타일 */
+.wf-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wf-vgs  { stroke: var(--wf-vgs); }
+.wf-vds  { stroke: var(--wf-vds); }
+.wf-ip   { stroke: var(--wf-ip);  }
+.wf-is   { stroke: var(--wf-is);  }
+
+/* 링잉 (점선) */
+.wf-ringing {
+  stroke-dasharray: 4 2;
+  stroke-width: 1.5;
+}
+
+/* 축 및 레이블 */
+.wf-axis {
+  stroke: var(--border2);
+  stroke-width: 1;
+}
+.wf-grid {
+  stroke: var(--border);
+  stroke-width: 0.5;
+  stroke-dasharray: 2 2;
+}
+.wf-label {
+  font-family: 'Consolas', monospace;
+  font-size: 8px;
+  fill: var(--dim);
+}
+.wf-ch-name {
+  font-family: 'Segoe UI', sans-serif;
+  font-size: 9px;
+  font-weight: 600;
+  fill: var(--hdr);
+}
+.wf-value {
+  font-family: 'Consolas', monospace;
+  font-size: 7px;
+  fill: var(--c-calc-t);
+}
+.wf-zone-label {
+  font-family: 'Segoe UI', sans-serif;
+  font-size: 7px;
+  fill: var(--dim);
+  text-anchor: middle;
+}
+
+/* 범례 */
+#wf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 7px;
+  color: var(--dim);
+}
+.wf-leg-item {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.wf-leg-line {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+/* ══════════════════════════════════════════════════════════════ */
+
+/* ── PAGE 2: WINDING TABLE ── */
+#page2 {
+  min-height: 100vh;
+  padding: 20px;
+  background: var(--bg);
+}
+.page-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--hdr);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--sub1);
+}
+
+#wire-sec {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.wire-strip {
+  background: var(--sub1); color: #ddeeff;
+  padding: 6px 12px; font-size: 10px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.5px;
+  display: flex; align-items: center; gap: 10px;
+}
+.wire-add { padding: 2px 10px; background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3); color: white; border-radius: 3px; font-size: 9px; cursor: pointer; font-family: inherit; }
+table.wt { width: 100%; border-collapse: collapse; font-size: 10px; }
+table.wt th { background: var(--hdr); color: #8aabdc; padding: 4px 6px; text-align: center; border: 1px solid #2a4a72; font-size: 9px; font-weight: 500; white-space: nowrap; text-transform: uppercase; }
+table.wt td { padding: 4px 6px; text-align: center; border: 1px solid var(--border); background: white; vertical-align: middle; font-family: 'Consolas', monospace; }
+table.wt tr:nth-child(even) td { background: #f4f8ff; }
+table.wt tr:hover td { background: #e8f0ff !important; }
+.wch  { font-weight: 700; color: var(--hdr); background: #eef3f8 !important; font-family: 'Segoe UI', sans-serif !important; }
+.wui  { background: var(--c-input) !important; }
+.wkey { background: var(--c-key)   !important; font-weight: 700; }
+.wcal { background: var(--c-calc)  !important; color: var(--c-calc-t); font-weight: 600; }
+table.wt input { width: 55px; border: 1px solid; padding: 2px 4px; font-family: 'Consolas', monospace; font-size: 10px; background: transparent; color: inherit; outline: none; }
+.wui  input { border-color: var(--c-input-b); color: var(--c-input-t); }
+.wkey input { border-color: var(--c-key-b);   color: var(--c-key-t); }
+.mp { color: var(--c-pass-t); font-weight: 700; }
+.mf { color: var(--c-fail-t); font-weight: 700; }
+.xbtn { padding: 2px 8px; background: var(--c-fail); color: var(--c-fail-t); border: 1px solid var(--c-fail-b); border-radius: 3px; cursor: pointer; font-size: 9px; }
+
+/* ── 범례 바 ── */
+#legend-bar {
+  background: var(--white); border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 14px; margin-top: 12px;
+  display: flex; align-items: center; gap: 12px;
+  font-size: 9px; color: var(--dim);
+}
+#legend-bar .lb-title { font-weight: 600; font-size: 9px; text-transform: uppercase; letter-spacing: 0.4px; margin-right: 4px; }
+.lb-sep { width: 1px; height: 14px; background: var(--border2); margin: 0 4px; }
+.lb { display: inline-flex; align-items: center; gap: 4px; }
+.lb-swatch { display: inline-block; width: 12px; height: 10px; border-radius: 2px; border: 1px solid; }
+
+/* ── Scroll indicator ── */
+.scroll-hint {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: var(--hdr);
+  color: white;
+  padding: 8px 14px;
+  border-radius: 20px;
+  font-size: 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+  cursor: pointer;
+  z-index: 50;
+}
+.scroll-hint:hover { background: var(--sub1); }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- HEADER (sticky) -->
+  <div id="hdr">
+    <div class="brand">
+      <div class="title">DCM Flyback Transformer Design</div>
+      <div class="sub">Discontinuous Conduction Mode · Real-time calculation</div>
+    </div>
+    <div class="divider"></div>
+    <div class="meta">EE2020 · 7.47W · 300~850V DC</div>
+    <div class="preset-row">
+      <input type="text" placeholder="Preset name…" style="width:100px">
+      <select><option>EE2020 Default</option></select>
+      <button class="btn btn-save">Save</button>
+      <button class="btn btn-del">Del</button>
+    </div>
+  </div>
+
+  <!-- PAGE 1: MAIN -->
+  <div id="page1">
+    <!-- LEFT 50%: 입력 테이블 -->
+    <div id="left">
+      <div class="grid2">
+        <!-- Column 1: Power Spec + Turn Ratio -->
+        <div>
+          <table class="xtable">
+            <thead>
+              <tr class="th-main"><th colspan="3">① Power Spec</th></tr>
+              <tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="td-lbl">Pout</td>         <td class="td-inp"><input id="inp-pout" value="7.47"></td>  <td class="td-unit">W</td></tr>
+              <tr><td class="td-lbl">η Efficiency</td> <td class="td-inp"><input id="inp-eff" value="0.8"></td>   <td class="td-unit">—</td></tr>
+              <tr><td class="td-lbl">Pin (auto)</td>   <td class="td-cal" id="cal-pin">9.3375</td>               <td class="td-unit">W</td></tr>
+              <tr><td class="td-lbl">Vin_Min</td>      <td class="td-inp"><input id="inp-vinmin" value="300"></td>   <td class="td-unit">V</td></tr>
+              <tr><td class="td-lbl">Vin_Max</td>      <td class="td-inp"><input id="inp-vinmax" value="850"></td>   <td class="td-unit">V</td></tr>
+              <tr><td class="td-lbl">Vout_main</td>    <td class="td-inp"><input id="inp-vout" value="15"></td>    <td class="td-unit">V</td></tr>
+              <tr><td class="td-lbl">Fsw</td>          <td class="td-inp"><input id="inp-fsw" value="60"></td>    <td class="td-unit">kHz</td></tr>
+              <tr><td class="td-lbl">VD_F</td>         <td class="td-inp"><input id="inp-vdf" value="0.9"></td>   <td class="td-unit">V</td></tr>
+              <tr><td class="td-lbl">Dmax_min</td>     <td class="td-inp"><input value="5"></td>     <td class="td-unit">%</td></tr>
+              <tr><td class="td-lbl">Dmax_max</td>     <td class="td-inp"><input value="50"></td>    <td class="td-unit">%</td></tr>
+              <tr><td class="td-lbl">VDS_max</td>      <td class="td-inp"><input id="inp-vdsmax" value="1350"></td>  <td class="td-unit">V</td></tr>
+              <tr><td class="td-lbl">Ipk_Limit</td>    <td class="td-inp"><input id="inp-ipklimit" value="1"></td>     <td class="td-unit">A</td></tr>
+            </tbody>
+          </table>
+
+          <table class="xtable">
+            <thead>
+              <tr class="th-main"><th colspan="3">③ Turn Ratio &amp; Lp</th></tr>
+              <tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="td-lbl">n_max</td>       <td class="td-cal" id="cal-nmax">70</td>                  <td class="td-unit">—</td></tr>
+              <tr><td class="td-lbl">n_min</td>       <td class="td-cal" id="cal-nmin">2.42</td>                <td class="td-unit">—</td></tr>
+              <tr><td class="td-lbl">Np ★</td>        <td class="td-key"><input id="inp-np" value="90"></td>  <td class="td-unit">T</td></tr>
+              <tr><td class="td-lbl">Ns ★</td>        <td class="td-key"><input id="inp-ns" value="10"></td>  <td class="td-unit">T</td></tr>
+              <tr><td class="td-lbl">n = Np/Ns</td>   <td class="td-cal" id="cal-n">9</td>                  <td class="td-unit">—</td></tr>
+              <tr><td class="td-lbl">Vr</td>          <td class="td-cal" id="cal-vr">143.1</td>               <td class="td-unit">V</td></tr>
+              <tr><td class="td-lbl">V_spike</td>     <td class="td-inp"><input id="inp-vspike" value="200"></td> <td class="td-unit">V</td></tr>
+              <tr><td class="td-lbl">Lp_magnetic</td> <td class="td-cal">1034.84</td>             <td class="td-unit">μH</td></tr>
+              <tr><td class="td-lbl">Lp_energy</td>   <td class="td-cal">1034.84</td>             <td class="td-unit">μH</td></tr>
+              <tr><td class="td-lbl">Lp_set ★</td>    <td class="td-key"><input id="inp-lp" value="1050"></td><td class="td-unit">μH</td></tr>
+            </tbody>
+          </table>
+
+          <!-- 링잉 파라미터 추가 -->
+          <table class="xtable">
+            <thead>
+              <tr class="th-main"><th colspan="3">Ringing Parameters</th></tr>
+              <tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="td-lbl">Llk (Leakage)</td> <td class="td-inp"><input id="inp-llk" value="10"></td> <td class="td-unit">μH</td></tr>
+              <tr><td class="td-lbl">Coss</td>          <td class="td-inp"><input id="inp-coss" value="50"></td> <td class="td-unit">pF</td></tr>
+              <tr><td class="td-lbl">f_ring (calc)</td> <td class="td-cal" id="cal-fring">7.1</td> <td class="td-unit">MHz</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Column 2: Core Data + Wire & Bobbin -->
+        <div>
+          <table class="xtable">
+            <thead>
+              <tr class="th-main"><th colspan="3">② Core Data</th></tr>
+              <tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="td-lbl">Core Name</td>  <td class="td-inp"><input value="EE2020" type="text"></td><td class="td-unit">—</td></tr>
+              <tr><td class="td-lbl">Ae</td>         <td class="td-inp"><input id="inp-ae" value="30.5"></td>  <td class="td-unit">mm²</td></tr>
+              <tr><td class="td-lbl">AL_zero</td>    <td class="td-inp"><input value="1550"></td>  <td class="td-unit">nH/N²</td></tr>
+              <tr><td class="td-lbl">μ₀</td>         <td class="td-cal">1.257e-6</td>              <td class="td-unit">H/m</td></tr>
+              <tr><td class="td-lbl">Aire_gap ★</td> <td class="td-key"><input value="0.3"></td>   <td class="td-unit">mm</td></tr>
+              <tr><td class="td-lbl">AL_g</td>       <td class="td-cal">307.29</td>                <td class="td-unit">nH/N²</td></tr>
+              <tr><td class="td-lbl">BM_set</td>     <td class="td-inp"><input value="0.3"></td>   <td class="td-unit">T</td></tr>
+              <tr><td class="td-lbl">delta_B</td>    <td class="td-cal">0.2098</td>                <td class="td-unit">T</td></tr>
+            </tbody>
+          </table>
+
+          <table class="xtable">
+            <thead>
+              <tr class="th-main"><th colspan="3">Wire &amp; Bobbin</th></tr>
+              <tr class="th-col"><th>Parameter</th><th>Value</th><th>Unit</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="td-lbl">Wire (bare)</td>     <td class="td-inp"><input value="0.16"></td> <td class="td-unit">mm</td></tr>
+              <tr><td class="td-lbl">Wire (coated)</td>   <td class="td-inp"><input value="0.2"></td>  <td class="td-unit">mm</td></tr>
+              <tr><td class="td-lbl">Bobbin H</td>        <td class="td-inp"><input value="12.4"></td> <td class="td-unit">mm</td></tr>
+              <tr><td class="td-lbl">Barrier H</td>       <td class="td-inp"><input value="2"></td>    <td class="td-unit">mm</td></tr>
+              <tr><td class="td-lbl">Winding H</td>       <td class="td-cal">10.4</td>                <td class="td-unit">mm</td></tr>
+              <tr><td class="td-lbl">Max Turns</td>       <td class="td-cal">52</td>                  <td class="td-unit">T</td></tr>
+              <tr><td class="td-lbl">Current Density</td> <td class="td-inp"><input value="7"></td>   <td class="td-unit">A/mm²</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT 25%: 시각화 + 결과 -->
+    <div id="right">
+      <!-- Design Check -->
+      <div class="section-box">
+        <div class="section-title">Design Check</div>
+        <div class="kpi-badges">
+          <div class="kpi pass"><span class="kn">DCM</span><span class="kv">PASS</span></div>
+          <div class="kpi pass"><span class="kn">Ipeak</span><span class="kv">PASS</span></div>
+          <div class="kpi pass"><span class="kn">Power</span><span class="kv">PASS</span></div>
+          <div class="kpi pass"><span class="kn">VDS</span><span class="kv">PASS</span></div>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="kpi-cards">
+        <div class="kcard key-k"><div class="kl">D_on</div><div class="kv" id="kpi-don">11.35<span class="ku">%</span></div></div>
+        <div class="kcard key-k"><div class="kl">D_off</div><div class="kv" id="kpi-doff">23.80<span class="ku">%</span></div></div>
+        <div class="kcard key-k"><div class="kl">D_sum</div><div class="kv" id="kpi-dsum">35.15<span class="ku">%</span></div></div>
+        <div class="kcard pass-k"><div class="kl">Ipeak</div><div class="kv" id="kpi-ipk">0.548<span class="ku">A</span></div></div>
+        <div class="kcard pass-k"><div class="kl">P_set</div><div class="kv">9.474<span class="ku">W</span></div></div>
+        <div class="kcard pass-k"><div class="kl">VDS_calc</div><div class="kv" id="kpi-vds">1193.1<span class="ku">V</span></div></div>
+      </div>
+
+      <!-- DCM Duty Bar -->
+      <div class="bar-wrap">
+        <div class="bar-title">
+          <span>DCM Duty Margin</span>
+          <span class="dcm-status">DCM ✓ 64.85%</span>
+        </div>
+        <div class="duty-bar">
+          <div class="duty-seg don"  style="width:11.35%">11%</div>
+          <div class="duty-seg doff" style="width:23.80%">24%</div>
+          <div class="duty-seg dead">Dead 65%</div>
+        </div>
+        <div class="duty-legend">
+          <span><span class="dot" style="background:#4a90d9"></span>D_on</span>
+          <span><span class="dot" style="background:#7bc8a0"></span>D_off</span>
+          <span><span class="dot" style="background:#c8d8e8"></span>Dead</span>
+        </div>
+      </div>
+
+      <!-- Flux Saturation Gauge -->
+      <div class="bar-wrap">
+        <div class="bar-title">
+          <span>Flux Margin</span>
+          <span class="margin-pct">30.1%</span>
+        </div>
+        <div class="flux-bar">
+          <div class="flux-used-seg" style="width:69.93%">ΔB 70%</div>
+          <div class="flux-margin-seg">여유 30%</div>
+        </div>
+        <div class="flux-scale">
+          <span>0</span>
+          <span>0.3T</span>
+        </div>
+      </div>
+
+      <!-- Calculation Results -->
+      <div class="result-section">
+        <div class="section-hdr">Calculation Results</div>
+        <table class="xtable" style="margin:0">
+          <thead>
+            <tr class="th-col"><th>Param</th><th>Value</th><th>Unit</th><th>Note</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="td-lbl">Pin</td>       <td class="td-cal">9.34</td>   <td class="td-unit">W</td>     <td class="td-note">Pout/η</td></tr>
+            <tr><td class="td-lbl">AL_g</td>      <td class="td-cal">307.3</td>  <td class="td-unit">nH/N²</td> <td class="td-note">gapped</td></tr>
+            <tr><td class="td-lbl">n_max</td>     <td class="td-cal">70</td>     <td class="td-unit">—</td>     <td class="td-note">VDS</td></tr>
+            <tr><td class="td-lbl">n_min</td>     <td class="td-cal">2.42</td>   <td class="td-unit">—</td>     <td class="td-note">DCM</td></tr>
+            <tr><td class="td-lbl">n</td>         <td class="td-key">9</td>      <td class="td-unit">—</td>     <td class="td-note">set</td></tr>
+            <tr><td class="td-lbl">Vr</td>        <td class="td-cal">143.1</td>  <td class="td-unit">V</td>     <td class="td-note">refl</td></tr>
+            <tr><td class="td-lbl">Lp</td>        <td class="td-key">1050</td>   <td class="td-unit">μH</td>    <td class="td-note">set</td></tr>
+            <tr><td class="td-lbl">D_on</td>      <td class="td-cal">11.35</td>  <td class="td-unit">%</td>     <td class="td-note">pri</td></tr>
+            <tr><td class="td-lbl">D_off</td>     <td class="td-cal">23.80</td>  <td class="td-unit">%</td>     <td class="td-note">sec</td></tr>
+            <tr><td class="td-lbl">D_sum</td>     <td class="td-pass">35.15</td> <td class="td-unit">%</td>     <td class="td-note" style="color:var(--c-pass-t)">✓</td></tr>
+            <tr><td class="td-lbl">Ipeak</td>     <td class="td-pass">0.548</td> <td class="td-unit">A</td>     <td class="td-note" style="color:var(--c-pass-t)">✓</td></tr>
+            <tr><td class="td-lbl">P_set</td>     <td class="td-pass">9.474</td> <td class="td-unit">W</td>     <td class="td-note" style="color:var(--c-pass-t)">✓</td></tr>
+            <tr><td class="td-lbl">VDS</td>       <td class="td-pass">1193</td>  <td class="td-unit">V</td>     <td class="td-note" style="color:var(--c-pass-t)">✓</td></tr>
+            <tr><td class="td-lbl">ΔB</td>        <td class="td-cal">0.21</td>   <td class="td-unit">T</td>     <td class="td-note">flux</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SPACER 25%: 파형 시각화 -->
+    <div id="spacer">
+      <div id="waveform-panel">
+        <div class="wf-title">DCM Switching Waveforms</div>
+        <svg id="wf-svg" viewBox="0 0 340 580"></svg>
+        <div id="wf-legend">
+          <div class="wf-leg-item"><div class="wf-leg-line" style="background:var(--wf-vgs)"></div>Vgs</div>
+          <div class="wf-leg-item"><div class="wf-leg-line" style="background:var(--wf-vds)"></div>Vds</div>
+          <div class="wf-leg-item"><div class="wf-leg-line" style="background:var(--wf-ip)"></div>Ip</div>
+          <div class="wf-leg-item"><div class="wf-leg-line" style="background:var(--wf-is)"></div>Is</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 2: WINDING TABLE -->
+  <div id="page2">
+    <div class="page-title">④ Winding Table — Channel Configuration</div>
+
+    <div id="wire-sec">
+      <div class="wire-strip">
+        Winding Channels
+        <button class="wire-add">+ Add Channel</button>
+      </div>
+      <div style="overflow-x:auto; padding:0">
+        <table class="wt">
+          <tr><th>Channel</th><th>Tab</th><th>Winding</th><th>Vo[V]</th><th>Iout[A]</th><th>Ns.set</th><th>Dia[mm]</th><th>Ipk[A]</th><th>Irms[A]</th><th>Ns.cal</th><th>Vo.Cal[V]</th><th>Vrrm[V]</th><th>SetA[mm²]</th><th>CalA[mm²]</th><th>Margin%</th><th></th></tr>
+          <tr><td class="wch">Np</td><td>W1,W2</td><td>1-3</td><td class="wcal">—</td><td class="wcal">—</td><td class="wkey">90</td><td class="wui"><input value="0.16"></td><td class="wcal">0.548</td><td class="wcal">0.107</td><td class="wcal">90.0</td><td class="wcal">—</td><td class="wcal">—</td><td class="wcal">0.0201</td><td class="wcal">0.0153</td><td class="mp">+32%</td><td>—</td></tr>
+          <tr><td class="wch">PV15</td><td>W4</td><td>6-7</td><td class="wui"><input value="15"></td><td class="wui"><input value="0.200"></td><td class="wkey"><input value="10"></td><td class="wui"><input value="0.30"></td><td class="wcal">1.681</td><td class="wcal">0.473</td><td class="wcal">10.0</td><td class="wcal">15.00</td><td class="wcal">142.6</td><td class="wcal">0.0707</td><td class="wcal">0.0676</td><td class="mp">+5%</td><td><button class="xbtn">✕</button></td></tr>
+          <tr><td class="wch">NV15</td><td>W5</td><td>5-6</td><td class="wui"><input value="-15"></td><td class="wui"><input value="0.010"></td><td class="wkey"><input value="10"></td><td class="wui"><input value="0.30"></td><td class="wcal">0.084</td><td class="wcal">0.024</td><td class="wcal">10.0</td><td class="wcal">15.00</td><td class="wcal">146.7</td><td class="wcal">0.0707</td><td class="wcal">0.0034</td><td class="mp">+1990%</td><td><button class="xbtn">✕</button></td></tr>
+          <tr><td class="wch">IPV24</td><td>W3</td><td>10-11</td><td class="wui"><input value="24"></td><td class="wui"><input value="0.180"></td><td class="wkey"><input value="16"></td><td class="wui"><input value="0.30"></td><td class="wcal">1.513</td><td class="wcal">0.426</td><td class="wcal">16.0</td><td class="wcal">24.54</td><td class="wcal">281.8</td><td class="wcal">0.0707</td><td class="wcal">0.0609</td><td class="mp">+16%</td><td><button class="xbtn">✕</button></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- 범례 바 -->
+    <div id="legend-bar">
+      <span class="lb-title">범례</span>
+      <span class="lb"><span class="lb-swatch" style="background:var(--c-input);border-color:var(--c-input-b)"></span>노란색 = 사용자 입력</span>
+      <span class="lb"><span class="lb-swatch" style="background:var(--c-calc);border-color:var(--c-calc-b)"></span>파란색 = 자동 계산</span>
+      <span class="lb"><span class="lb-swatch" style="background:var(--c-key);border-color:var(--c-key-b)"></span>금색 ★ = 핵심 파라미터</span>
+      <span class="lb"><span class="lb-swatch" style="background:var(--c-pass);border-color:var(--c-pass-b)"></span>초록 = PASS</span>
+      <span class="lb"><span class="lb-swatch" style="background:var(--c-fail);border-color:var(--c-fail-b)"></span>빨간 = FAIL</span>
+      <span class="lb-sep"></span>
+      <span style="font-size:8px;color:var(--dim2)">D2_7 · 2026-03-18</span>
+    </div>
+  </div>
+
+</div><!-- /#app -->
+
+<!-- Scroll hint -->
+<div class="scroll-hint" onclick="document.getElementById('page2').scrollIntoView({behavior:'smooth'})">
+  ↓ Winding Table
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+// DCM FLYBACK WAVEFORM VISUALIZATION
+// ══════════════════════════════════════════════════════════════
+
+const WF_CONFIG = {
+  width: 340,
+  height: 580,
+  plotLeft: 45,
+  plotRight: 330,
+  get plotWidth() { return this.plotRight - this.plotLeft; },
+
+  channels: [
+    { id: 'vgs', yTop: 30,  yBot: 120, label: 'Vgs', color: '#2a6dd9' },
+    { id: 'vds', yTop: 140, yBot: 260, label: 'Vds', color: '#c04820' },
+    { id: 'ip',  yTop: 280, yBot: 400, label: 'Ip',  color: '#4a8c20' },
+    { id: 'is',  yTop: 420, yBot: 540, label: 'Is',  color: '#8a4090' }
+  ],
+
+  timeToX(tNorm) {
+    return this.plotLeft + tNorm * this.plotWidth;
+  }
+};
+
+// 설계값 추출
+function getDesignValues() {
+  const getVal = (id, def) => parseFloat(document.getElementById(id)?.value) || def;
+
+  const Vin = getVal('inp-vinmin', 300);
+  const Vout = getVal('inp-vout', 15);
+  const VD_F = getVal('inp-vdf', 0.9);
+  const Np = getVal('inp-np', 90);
+  const Ns = getVal('inp-ns', 10);
+  const n = Np / Ns;
+  const Vr = n * (Vout + VD_F);
+  const V_spike = getVal('inp-vspike', 200);
+  const Lp = getVal('inp-lp', 1050) * 1e-6;  // μH → H
+  const Fsw = getVal('inp-fsw', 60) * 1e3;   // kHz → Hz
+  const Pout = getVal('inp-pout', 7.47);
+  const eff = getVal('inp-eff', 0.8);
+  const Pin = Pout / eff;
+
+  // 링잉 파라미터
+  const Llk = getVal('inp-llk', 10) * 1e-6;  // μH → H
+  const Coss = getVal('inp-coss', 50) * 1e-12;  // pF → F
+  const f_ring = 1 / (2 * Math.PI * Math.sqrt(Llk * Coss));
+
+  // DCM 계산 (간략화)
+  const T_sw = 1 / Fsw;
+  const Ipk = Math.sqrt(2 * Pin / (Lp * Fsw));
+  const t_on = Lp * Ipk / Vin;
+  const D_on = t_on / T_sw;
+  const t_off = Lp * Ipk / Vr;
+  const D_off = t_off / T_sw;
+  const D_dead = 1 - D_on - D_off;
+
+  return {
+    D_on: Math.min(D_on, 0.5),
+    D_off: Math.min(D_off, 0.5),
+    D_dead: Math.max(D_dead, 0.1),
+    Vin, Vr, V_spike, Ipk, n, Fsw, f_ring, Llk, Coss
+  };
+}
+
+// 배경 구간 렌더링
+function renderZones(svg, design) {
+  const zones = document.getElementById('wf-bg-zones') || createSVGGroup(svg, 'wf-bg-zones');
+  zones.innerHTML = '';
+
+  const { D_on, D_off } = design;
+  const cfg = WF_CONFIG;
+
+  const x0 = cfg.plotLeft;
+  const x1 = cfg.timeToX(D_on);
+  const x2 = cfg.timeToX(D_on + D_off);
+  const x3 = cfg.plotRight;
+
+  const yTop = cfg.channels[0].yTop - 5;
+  const yBot = cfg.channels[3].yBot + 5;
+  const h = yBot - yTop;
+
+  // D_on 구간
+  zones.innerHTML += `<rect class="zone-don" x="${x0}" y="${yTop}" width="${x1-x0}" height="${h}"/>`;
+  // D_off 구간
+  zones.innerHTML += `<rect class="zone-doff" x="${x1}" y="${yTop}" width="${x2-x1}" height="${h}"/>`;
+  // Dead 구간
+  zones.innerHTML += `<rect class="zone-dead" x="${x2}" y="${yTop}" width="${x3-x2}" height="${h}"/>`;
+
+  // 구간 구분선
+  zones.innerHTML += `<line class="wf-grid" x1="${x1}" y1="${yTop}" x2="${x1}" y2="${yBot}"/>`;
+  zones.innerHTML += `<line class="wf-grid" x1="${x2}" y1="${yTop}" x2="${x2}" y2="${yBot}"/>`;
+
+  // 구간 레이블
+  const labelY = yBot + 15;
+  zones.innerHTML += `<text class="wf-zone-label" x="${(x0+x1)/2}" y="${labelY}">t₁ (${(D_on*100).toFixed(1)}%)</text>`;
+  zones.innerHTML += `<text class="wf-zone-label" x="${(x1+x2)/2}" y="${labelY}">t₂ (${(D_off*100).toFixed(1)}%)</text>`;
+  zones.innerHTML += `<text class="wf-zone-label" x="${(x2+x3)/2}" y="${labelY}">t₃ (Dead)</text>`;
+}
+
+// Vgs 파형 (직사각 펄스)
+function calcVgsPath(design) {
+  const { D_on } = design;
+  const ch = WF_CONFIG.channels[0];
+  const cfg = WF_CONFIG;
+
+  const yHigh = ch.yTop + 15;
+  const yLow = ch.yBot - 15;
+
+  const x0 = cfg.plotLeft;
+  const x1 = cfg.timeToX(D_on);
+  const x2 = cfg.plotRight;
+
+  return `M ${x0} ${yLow} L ${x0} ${yHigh} L ${x1} ${yHigh} L ${x1} ${yLow} L ${x2} ${yLow}`;
+}
+
+// Vds 파형 (계단 + 링잉)
+function calcVdsPath(design) {
+  const { D_on, D_off, Vin, Vr, V_spike, f_ring, Fsw } = design;
+  const ch = WF_CONFIG.channels[1];
+  const cfg = WF_CONFIG;
+
+  const Vmax = Vin + Vr + V_spike * 0.5;
+  const yScale = (ch.yBot - ch.yTop - 30) / Vmax;
+  const voltToY = (v) => ch.yBot - 15 - Math.max(0, v) * yScale;
+
+  const x0 = cfg.plotLeft;
+  const x1 = cfg.timeToX(D_on);
+  const x2 = cfg.timeToX(D_on + D_off);
+  const x3 = cfg.plotRight;
+
+  const V_on = Vin * 0.05;  // 낮은 전압 (ON 시 Rds_on)
+  const V_off = Vin + Vr;
+
+  // 메인 파형
+  let path = `M ${x0} ${voltToY(V_on)}`;
+  path += ` L ${x1-2} ${voltToY(V_on)}`;
+  path += ` L ${x1} ${voltToY(V_off)}`;
+  path += ` L ${x2} ${voltToY(V_off)}`;
+
+  // 링잉 (감쇠 사인파)
+  const ringDuration = x3 - x2;
+  const T_ring = Fsw / f_ring;  // 링잉 주기 (정규화)
+  const numCycles = 4;
+  const zeta = 0.3;  // 감쇠비
+  const steps = 50;
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = x2 + t * ringDuration;
+    const omega = 2 * Math.PI * numCycles;
+    const amp = V_spike * 0.4 * Math.exp(-zeta * omega * t);
+    const v = Vin + amp * Math.cos(omega * t);
+    path += ` L ${x} ${voltToY(Math.max(0, v))}`;
+  }
+
+  return { path, V_off, voltToY };
+}
+
+// Ip 파형 (상승 삼각파)
+function calcIpPath(design) {
+  const { D_on, Ipk } = design;
+  const ch = WF_CONFIG.channels[2];
+  const cfg = WF_CONFIG;
+
+  const Imax = Ipk * 1.2;
+  const yScale = (ch.yBot - ch.yTop - 30) / Imax;
+  const currToY = (i) => ch.yBot - 15 - i * yScale;
+
+  const x0 = cfg.plotLeft;
+  const x1 = cfg.timeToX(D_on);
+  const x2 = cfg.plotRight;
+
+  return {
+    path: `M ${x0} ${currToY(0)} L ${x1} ${currToY(Ipk)} L ${x1} ${currToY(0)} L ${x2} ${currToY(0)}`,
+    Ipk, currToY
+  };
+}
+
+// Is 파형 (하강 삼각파)
+function calcIsPath(design) {
+  const { D_on, D_off, Ipk, n } = design;
+  const ch = WF_CONFIG.channels[3];
+  const cfg = WF_CONFIG;
+
+  const Is_pk = Ipk * n;
+  const Imax = Is_pk * 1.2;
+  const yScale = (ch.yBot - ch.yTop - 30) / Imax;
+  const currToY = (i) => ch.yBot - 15 - i * yScale;
+
+  const x0 = cfg.plotLeft;
+  const x1 = cfg.timeToX(D_on);
+  const x2 = cfg.timeToX(D_on + D_off);
+  const x3 = cfg.plotRight;
+
+  return {
+    path: `M ${x0} ${currToY(0)} L ${x1} ${currToY(0)} L ${x1} ${currToY(Is_pk)} L ${x2} ${currToY(0)} L ${x3} ${currToY(0)}`,
+    Is_pk, currToY
+  };
+}
+
+// 축 및 레이블 렌더링
+function renderAxesAndLabels(svg, design) {
+  let axes = document.getElementById('wf-axes');
+  let labels = document.getElementById('wf-labels');
+
+  if (!axes) axes = createSVGGroup(svg, 'wf-axes');
+  if (!labels) labels = createSVGGroup(svg, 'wf-labels');
+
+  axes.innerHTML = '';
+  labels.innerHTML = '';
+
+  const cfg = WF_CONFIG;
+
+  cfg.channels.forEach((ch) => {
+    // Y축 선
+    axes.innerHTML += `<line class="wf-axis" x1="${cfg.plotLeft}" y1="${ch.yTop}" x2="${cfg.plotLeft}" y2="${ch.yBot}"/>`;
+    // X축 선
+    axes.innerHTML += `<line class="wf-axis" x1="${cfg.plotLeft}" y1="${ch.yBot}" x2="${cfg.plotRight}" y2="${ch.yBot}"/>`;
+    // 채널 이름
+    labels.innerHTML += `<text class="wf-ch-name" x="5" y="${(ch.yTop + ch.yBot) / 2}" dominant-baseline="middle">${ch.label}</text>`;
+  });
+}
+
+// 값 어노테이션 렌더링
+function renderValueAnnotations(svg, design, vdsData, ipData, isData) {
+  let annotations = document.getElementById('wf-annotations');
+  if (!annotations) annotations = createSVGGroup(svg, 'wf-annotations');
+  annotations.innerHTML = '';
+
+  const cfg = WF_CONFIG;
+
+  // Vds 피크값
+  const vdsCh = cfg.channels[1];
+  annotations.innerHTML += `<text class="wf-value" x="${cfg.plotRight + 5}" y="${vdsCh.yTop + 25}">${vdsData.V_off.toFixed(0)}V</text>`;
+
+  // Ip 피크값
+  const ipCh = cfg.channels[2];
+  annotations.innerHTML += `<text class="wf-value" x="${cfg.plotRight + 5}" y="${ipCh.yTop + 25}">${ipData.Ipk.toFixed(3)}A</text>`;
+
+  // Is 피크값
+  const isCh = cfg.channels[3];
+  annotations.innerHTML += `<text class="wf-value" x="${cfg.plotRight + 5}" y="${isCh.yTop + 25}">${isData.Is_pk.toFixed(2)}A</text>`;
+}
+
+// SVG 그룹 생성 헬퍼
+function createSVGGroup(svg, id) {
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('id', id);
+  svg.appendChild(g);
+  return g;
+}
+
+// 통합 렌더링
+function renderWaveforms() {
+  const svg = document.getElementById('wf-svg');
+  if (!svg) return;
+
+  const design = getDesignValues();
+
+  // 링잉 주파수 표시 업데이트
+  const fringEl = document.getElementById('cal-fring');
+  if (fringEl) fringEl.textContent = (design.f_ring / 1e6).toFixed(2);
+
+  // 1. 배경 구간
+  renderZones(svg, design);
+
+  // 2. 축 및 레이블
+  renderAxesAndLabels(svg, design);
+
+  // 3. 파형 그리기
+  let channels = document.getElementById('wf-channels');
+  if (!channels) channels = createSVGGroup(svg, 'wf-channels');
+  channels.innerHTML = '';
+
+  // Vgs
+  channels.innerHTML += `<path class="wf-line wf-vgs" d="${calcVgsPath(design)}"/>`;
+
+  // Vds
+  const vdsData = calcVdsPath(design);
+  channels.innerHTML += `<path class="wf-line wf-vds" d="${vdsData.path}"/>`;
+
+  // Ip
+  const ipData = calcIpPath(design);
+  channels.innerHTML += `<path class="wf-line wf-ip" d="${ipData.path}"/>`;
+
+  // Is
+  const isData = calcIsPath(design);
+  channels.innerHTML += `<path class="wf-line wf-is" d="${isData.path}"/>`;
+
+  // 4. 값 어노테이션
+  renderValueAnnotations(svg, design, vdsData, ipData, isData);
+}
+
+// 디바운스 함수
+function debounce(func, wait) {
+  let timeout;
+  return function(...args) {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func.apply(this, args), wait);
+  };
+}
+
+// 이벤트 연결
+document.addEventListener('DOMContentLoaded', () => {
+  renderWaveforms();
+
+  // 모든 입력 필드에 이벤트 핸들러 연결
+  const debouncedRender = debounce(renderWaveforms, 100);
+  document.querySelectorAll('input').forEach(input => {
+    input.addEventListener('input', debouncedRender);
+  });
+});
+</script>
+
+</body>
+</html>
